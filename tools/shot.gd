@@ -10,6 +10,7 @@ func _initialize() -> void:
 		kv[p[0]] = p[1]
 	await process_frame
 	var game: Node = root.get_node("Game")
+	game.set_meta("no_save", true)
 	var vp := SubViewport.new()
 	vp.size = Vector2i(int(kv.w), int(kv.h))
 	vp.size_2d_override = Vector2i(int(1600.0 * maxf(1.0, (float(kv.w) / float(kv.h)) / (16.0 / 9.0))), 0)
@@ -20,9 +21,9 @@ func _initialize() -> void:
 	root.add_child(vp)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	game.match_seed = int(kv.seed)
-	game.roster = [{"name": "Player", "color": 0, "is_bot": kv.has("auto")}]
+	game.roster = [{"name": "Player", "color": 0, "is_bot": kv.has("auto"), "power": int(kv.get("power", "0"))}]
 	for i in int(kv.bots):
-		game.roster.append({"name": load("res://src/core/bot.gd").NAMES[i], "color": i + 1, "is_bot": true})
+		game.roster.append({"name": load("res://src/core/bot.gd").NAMES[i], "color": i + 1, "is_bot": true, "power": (i + 1 + int(kv.seed)) % 10})
 	var n: Node = load("res://scenes/%s.tscn" % kv.scene).instantiate()
 	vp.add_child(n)
 	if kv.scene == "match" and kv.has("touch"):

@@ -16,6 +16,9 @@ var mode := "keys"              # "touch", "pad" or "keys": whatever was used la
 var enabled := true
 var buttons := {}               # action -> {c: Vector2, r: float}
 var holding := false            # changes the main button's label
+var power := -1
+var cool := 0.0
+var armed := false
 var _edges := {}
 var _held_keys := {}
 var _pad_stick := Vector2.ZERO
@@ -178,10 +181,37 @@ func poll() -> Dictionary:
 	_edges.clear()
 	return out
 
+func show_power(p: int, cool_t: float, is_armed: bool) -> void:
+	if p != power or absf(cool_t - cool) > 0.04 or is_armed != armed or (cool_t <= 0.0) != (cool <= 0.0):
+		power = p
+		cool = cool_t
+		armed = is_armed
+		queue_redraw()
+
+func _draw_power(u: float, font: Font) -> void:
+	if power < 0:
+		return
+	var d: Dictionary = buttons["power"]
+	var c := Powers.color(power)
+	var passive := power == Powers.GRIP
+	var ready := cool <= 0.0
+	draw_circle(d.c, d.r, Color(0.05, 0.09, 0.18, 0.55))
+	if ready:
+		draw_circle(d.c, d.r, Color(c, 0.75 if armed else (0.15 if passive else 0.4)))
+	draw_arc(d.c, d.r, 0, TAU, 48, Color(c, 0.35), 6.0 * u, true)
+	var full: float = maxf(Powers.INFO[power].cd, 0.01)
+	draw_arc(d.c, d.r, -PI / 2, -PI / 2 + TAU * (1.0 - clampf(cool / full, 0.0, 1.0)), 48, c, 7.0 * u, true)
+	var text: String = Powers.INFO[power].short if ready else str(int(ceil(cool)))
+	var fs := int((22.0 if ready else 34.0) * u)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(font, d.c + Vector2(-w * 0.5, fs * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
 func _draw() -> void:
+	var u := unit()
+	if enabled:
+		_draw_power(u, UiKit.display_font())
 	if mode != "touch" or not enabled:
 		return
-	var u := unit()
 	if _stick_touch >= 0:
 		draw_circle(_stick_origin, 100.0 * u, Color(0.05, 0.09, 0.18, 0.4))
 		draw_arc(_stick_origin, 100.0 * u, 0, TAU, 48, Color(1, 1, 1, 0.5), 4.0 * u, true)

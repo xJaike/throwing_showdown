@@ -15,6 +15,13 @@ var input := InputCtrl.new()
 var layer := CanvasLayer.new()
 var _overlay: Control
 var _over_t := -1.0
+var net: NetSession
+var _online := false            # stays true after net is freed
+var replica: Replica            # clients only
+var predictor: Predictor
+var _late: Array = []           # [tick, event] waiting for the delayed view to catch up
+var _wait := 0.0
+var _autopilot: Bot
 
 func _ready() -> void:
 	sim = MatchSim.create(Game.roster, Game.match_seed)
@@ -42,17 +49,29 @@ func _ready() -> void:
 	input.pause_pressed.connect(open_pause)
 	_sync_items()
 	cam.frame(_points(), 0.0, true)
+	net = Game.net
+	_online = net != null
+	if net and not net.host:
+		replica = Replica.new()
+		predictor = Predictor.new()
+		bots.clear()
+	if Game.has_meta("autopilot"):          # network tests play themselves
+		_autopilot = Bot.new(int(Game.get_meta("autopilot")))
+	if net:
+		net.match_ready(self)
 
 func _physics_process(_dt: float) -> void:
 	var dt := Tuning.TICK
-	var inputs := {}
-	for id in bots:
-		inputs[id] = bots[id].think(sim, sim.fighters[id], dt)
+	if _online and (not is_instance_valid(net) or net.ended):
+		set_physics_process(false)      # left or lost the host; the menu is loading
+		return
 	var mine := input.poll()
-	if not bots.has(my_id):
-		inputs[my_id] = mine
-	for e in sim.step(inputs, dt):
-		_on_event(e)
+	if _autopilot:
+		mine = _autopilot.think(sim, sim.fighters[my_id], dt)
+	if replica:
+		_client_tick(mine, dt)
+	else:
+		_host_tick(mine, dt)
 	for v in fighter_views:
 		v.tick()
 	_sync_items()
@@ -62,6 +81,61 @@ func _physics_process(_dt: float) -> void:
 		_over_t -= dt
 		if _over_t <= 0.0:
 			_show_results()
+
+func _host_tick(mine: Dictionary, dt: float) -> void:
+	if net and not net.everyone_loaded() and _wait < 6.0:
+		_wait += dt         # slow phones get a moment to load before the countdown
+		return
+	var inputs := {}
+	for id in bots:
+		inputs[id] = bots[id].think(sim, sim.fighters[id], dt)
+	if not bots.has(my_id):
+		inputs[my_id] = mine
+	if net:
+		net.host_inputs(inputs)
+	var events := sim.step(inputs, dt)
+	if net:
+		net.host_send(sim, events)
+	for e in events:
+		_on_event(e)
+
+func _client_tick(mine: Dictionary, dt: float) -> void:
+	var me := sim.fighters[my_id]
+	if replica.latest.is_empty():
+		return
+	replica.advance(sim, my_id)
+	if sim.countdown > 0.0:
+		mine = {}
+	elif mine.get("grab", false) and me.can_act():
+		fighter_views[my_id].swing()        # answer the press at once
+	net.send_input(predictor.step(me, mine, sim.arena, dt))
+	fighter_views[my_id].offset = predictor.error
+	sim._carry()
+	var due := _late.filter(func(x): return x[0] <= replica.render_tick)
+	_late = _late.filter(func(x): return x[0] > replica.render_tick)
+	for x in due:
+		_on_event(x[1])
+
+func on_snapshot(ack: int, s: Dictionary) -> void:
+	if s.is_empty() or s.fighters.size() != sim.fighters.size() or not replica.add(s):
+		return
+	var me := sim.fighters[my_id]
+	var auth: Fighter = s.fighters[my_id]
+	me.carry_mul = 1.0
+	if auth.held_fighter >= 0:
+		me.carry_mul = Tuning.CARRY_FIGHTER_SPEED
+	for it in s.items:
+		if it.id == auth.held_item:
+			me.carry_mul = Tuning.ITEM_CARRY[it.kind]
+	predictor.reconcile(me, auth, ack, sim.arena, Tuning.TICK)
+
+func on_net_events(tick: int, events: Array) -> void:
+	for e in events:
+		if e is Dictionary and e.has("e"):
+			if e.e in ["hit", "fall", "power", "blink", "respawn"] and e.get("id", -1) == my_id:
+				_on_event(e)        # what happens to you should be felt immediately
+			else:
+				_late.append([tick, e])
 
 func _sync_items() -> void:
 	var seen := {}
@@ -98,6 +172,8 @@ func _process(dt: float) -> void:
 	if holding != input.holding:
 		input.holding = holding
 		input.queue_redraw()
+	if me:
+		input.show_power(me.power, me.cool_t, me.armed)
 
 func _name(id: int) -> String:
 	return sim.fighters[id].name
@@ -130,6 +206,22 @@ func _on_event(e: Dictionary) -> void:
 			hud.hit(e.id)
 			if e.id == my_id:
 				Game.vibrate(120, 0.8)
+		"power":
+			var pw: int = sim.fighters[e.id].power
+			if pw in Powers.THROWS:
+				fx.ring(sim.fighters[e.id].pos + Vector3(0, 1.8, 0), 1.0, Powers.color(pw))
+		"blink":
+			fx.burst(e.from + Vector3(0, 0.8, 0), Powers.color(Powers.BLINK), 14, 5.0)
+			fx.burst(e.p + Vector3(0, 0.8, 0), Powers.color(Powers.BLINK), 14, 5.0)
+		"quake":
+			fx.ring(e.p + Vector3(0, 0.15, 0), Tuning.QUAKE_REACH, Powers.color(Powers.QUAKE))
+			fx.burst(e.p, Color("#cc9c62"), 20, 8.0, 0.2)
+			cam.shake(0.6)
+		"recoil":
+			fx.ring(e.p + Vector3(0, 0.8, 0), Tuning.RECOIL_REACH, Powers.color(Powers.POWER))
+			cam.shake(0.35)
+		"bounce", "catch":
+			fx.ring(e.p + Vector3(0, 0.6, 0), 1.4, Powers.color(Powers.SHIELD if e.e == "bounce" else Powers.CATCH))
 		"respawn":
 			fx.ring(sim.fighters[e.id].pos - Vector3(0, Tuning.RESPAWN_HEIGHT - 0.1, 0), 1.6, _color(e.id))
 		"ko":
@@ -179,7 +271,7 @@ func open_pause() -> void:
 	var box := _panel("MENU")
 	var b := UiKit.button("Keep playing", close_overlay, 32, 420)
 	box.add_child(b)
-	box.add_child(UiKit.button("Leave match", func(): Game.goto("res://scenes/menu.tscn"), 32, 420))
+	box.add_child(UiKit.button("Leave match", _leave, 32, 420))
 	b.grab_focus()
 
 func close_overlay() -> void:
@@ -205,10 +297,23 @@ func _show_results() -> void:
 		row.add_child(n)
 		row.add_child(UiKit.label("%d KO%s" % [f.kos, "" if f.kos == 1 else "s"], 26, UiKit.MUTED))
 		box.add_child(row)
-	var b := UiKit.big_button("REMATCH", func(): Game.start_solo(sim.fighters.size() - 1))
-	box.add_child(b)
-	box.add_child(UiKit.button("Main menu", func(): Game.goto("res://scenes/menu.tscn"), 30, 420))
+	var b: Button
+	if net and not net.host:
+		var l := UiKit.label("Waiting for the host...", 26, UiKit.MUTED)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(l)
+		b = UiKit.button("Leave", _leave, 30, 420)
+		box.add_child(b)
+	else:
+		b = UiKit.big_button("REMATCH", net.back_to_lobby if net else Game.goto.bind("res://scenes/lobby.tscn"))
+		box.add_child(b)
+		box.add_child(UiKit.button("Main menu", _leave, 30, 420))
 	b.grab_focus()
+
+func _leave() -> void:
+	if Game.net:
+		Game.net.leave()
+	Game.goto("res://scenes/menu.tscn")
 
 func _unhandled_input(e: InputEvent) -> void:
 	if _overlay and not sim.over and e.is_action_pressed("ui_cancel"):

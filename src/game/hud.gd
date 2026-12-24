@@ -76,7 +76,10 @@ func _draw() -> void:
 			_text(small, Vector2(size.x * 0.5, size.y - 40 * u), "You're out. Watching the rest of the match.", int(26 * u), Color.WHITE, 1)
 		elif input.mode != "touch":
 			var act := "Throw" if me.held_item >= 0 or me.held_fighter >= 0 else "Grab"
-			var hint := "[X] %s    [A] Jump    [Start] Menu" % act if input.mode == "pad" else "[WASD] Move    [J] %s    [Space] Jump    [Esc] Menu" % act
+			var pw: String = Powers.INFO[me.power].name if me.power >= 0 and me.power != Powers.GRIP else ""
+			var hint := "[X] %s    [A] Jump%s    [Start] Menu" % [act, "    [B] " + pw if pw else ""]
+			if input.mode == "keys":
+				hint = "[WASD] Move    [J] %s    [Space] Jump%s    [Esc] Menu" % [act, "    [K] " + pw if pw else ""]
 			_text(small, Vector2(size.x * 0.5, size.y - 26 * u), hint, int(22 * u), Color(1, 1, 1, 0.85), 1, 5)
 
 func _cards(u: float, big: Font, small: Font) -> void:

@@ -3,7 +3,7 @@
 Local multiplayer brawler for up to 8 players: grab rocks, rockets, bombs or each other, and throw.
 Built with Godot 4.7.2 (`~/Tools/godot/godot`).
 
-**Status:** playable solo against bots. Powers, Wi-Fi multiplayer, sound and phone builds come next.
+**Status:** solo and Wi-Fi play work, with 10 powers. Sound, polish and phone builds come next.
 Design: [`docs/superpowers/specs/2026-12-24-throwing-showdown-design.md`](docs/superpowers/specs/2026-12-24-throwing-showdown-design.md)
 
 ```bash
@@ -11,10 +11,22 @@ Design: [`docs/superpowers/specs/2026-12-24-throwing-showdown-design.md`](docs/s
 tools/check.sh                 # every test, in parallel
 ```
 
-| | Move | Grab / Throw | Jump | Menu |
-|---|---|---|---|---|
-| Controller | Left stick / D-pad | X | A | Start |
-| Keyboard | WASD / arrows | J | Space | Esc |
-| Touch | Left half of the screen | Big button | JUMP | Top corner |
+| | Move | Grab / Throw | Jump | Power | Menu |
+|---|---|---|---|---|---|
+| Controller | Left stick / D-pad | X | A | B or RT | Start |
+| Keyboard | WASD / arrows | J | Space | K | Esc |
+| Touch | Left half of the screen | Big button | JUMP | Coloured button | Top corner |
+
+## Playing over Wi-Fi
+
+One device picks **Host a game**; the others pick **Join a game** on the same Wi-Fi or hotspot. No internet needed.
+If a PC hosts and others cannot see it, its firewall must allow UDP 47720-47721 from the local network.
+Everyone needs the same game version.
+
+## How the network works
+
+The host runs the only real simulation (`src/core/match_sim.gd`). Clients send inputs (`src/net/input_queue.gd`),
+predict their own movement (`src/net/predictor.gd`) and show everyone else about 100 ms late (`src/net/replica.gd`).
+Bump `NetCodec.VERSION` whenever messages or rules change.
 
 Balance numbers live in `src/core/tuning.gd`.

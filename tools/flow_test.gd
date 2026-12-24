@@ -6,13 +6,20 @@ var bad := 0
 func _initialize() -> void:
 	await process_frame
 	var game: Node = root.get_node("Game")
+	game.set_meta("no_save", true)
 	game.bots = 2
 	change_scene_to_file("res://scenes/menu.tscn")
 	await _frames(5)
-	await _key(KEY_ENTER)                       # PLAY has focus
+	await _key(KEY_ENTER)                       # PLAY SOLO has focus
+	await _until(func(): return current_scene and current_scene.name == "Lobby")
+	await _frames(3)
+	current_scene.powers.get_child(5).pressed.emit()
+	_check(game.power == 5, "power picked")
+	await _pad(JOY_BUTTON_A)                    # START has focus
 	await _until(func(): return current_scene and current_scene.get("sim") != null)
 	var m = current_scene
 	_check(m.sim.fighters.size() == 3, "you and 2 bots")
+	_check(m.sim.fighters[0].power == 5, "your power is in the match")
 	Engine.physics_ticks_per_second = 240
 	await _until(func(): return m.sim.countdown <= 0.0)
 	Engine.physics_ticks_per_second = 60

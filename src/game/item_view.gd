@@ -6,6 +6,8 @@ var it: Item
 var model := Node3D.new()
 var blob: MeshInstance3D
 var _spark: MeshInstance3D
+var _aura: MeshInstance3D
+var _aura_mod := -1
 var _prev := Vector3.ZERO
 var _now := Vector3.ZERO
 var _t := 0.0
@@ -45,6 +47,9 @@ func setup(item: Item) -> void:
 			_spark = MeshKit.add(model, MeshKit.ball(0.12, 8), MeshKit.mat(Color("#ffb52e"), 1.0, 4.0), Vector3(0, r + 0.16, 0))
 			_spark.visible = false
 	blob = MeshKit.blob(self, r * 1.25)
+	_aura = MeshKit.add(self, MeshKit.ball(r * 1.7, 14), null)
+	_aura.visible = false
+	_aura.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func tick() -> void:
 	_prev = _now
@@ -84,5 +89,9 @@ func render(alpha: float, dt: float, arena: Arena, holder: FighterView) -> void:
 			var rate := 5.0 + (Tuning.BOMB_FUSE - it.fuse) * 7.0
 			model.scale = Vector3.ONE * (1.0 + 0.16 * absf(sin(_t * rate)))
 			_spark.scale = Vector3.ONE * randf_range(0.7, 1.5)
+	_aura.visible = it.mod >= 0
+	if it.mod != _aura_mod and it.mod >= 0:
+		_aura.material_override = MeshKit.mat(Color(Powers.color(it.mod), 0.45), 1.0, 1.4)
+	_aura_mod = it.mod
 	MeshKit.place_blob(blob, position - Vector3(0, it.radius(), 0), arena)
 	blob.visible = blob.visible and it.state != Item.HELD

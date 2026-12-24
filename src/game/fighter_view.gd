@@ -9,6 +9,9 @@ var feet: Array[MeshInstance3D] = []
 var blob: MeshInstance3D
 var bubble: MeshInstance3D
 var ring: MeshInstance3D
+var offset := Vector3.ZERO      # network correction being eased away
+var frost: MeshInstance3D
+var glow: Array[MeshInstance3D] = []
 var _t := 0.0
 var _swing := 0.0
 var _prev := Vector3.ZERO
@@ -37,6 +40,13 @@ func setup(fighter: Fighter, is_me: bool) -> void:
 	bubble = MeshKit.add(self, MeshKit.ball(1.15, 24), MeshKit.mat(Color(0.7, 0.92, 1.0, 0.28), 0.1, 0.4), Vector3(0, 0.95, 0))
 	bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bubble.visible = false
+	frost = MeshKit.add(self, MeshKit.tube(0.42, 0.62, 0.5, 7), MeshKit.mat(Color(0.6, 0.9, 1.0, 0.65), 0.1, 0.3), Vector3(0, 0.25, 0))
+	frost.visible = false
+	if f.power >= 0:
+		for h in hands:
+			var g := MeshKit.add(h, MeshKit.ball(0.27, 12), MeshKit.mat(Color(Powers.color(f.power), 0.55), 1.0, 1.6))
+			g.visible = false
+			glow.append(g)
 	if is_me:
 		var t := TorusMesh.new()
 		t.inner_radius = 0.66
@@ -98,7 +108,7 @@ func render(alpha: float, dt: float, arena: Arena) -> void:
 	if not visible:
 		return
 	_t += dt
-	position = _prev.lerp(_now, alpha)
+	position = _prev.lerp(_now, alpha) + offset
 	_face = lerp_angle(_face, f.facing, 1.0 - exp(-22.0 * dt))
 	rotation.y = -_face
 	var speed := Vector2(f.vel.x, f.vel.z).length()
@@ -135,7 +145,16 @@ func render(alpha: float, dt: float, arena: Arena) -> void:
 	var prop := body.find_child("Prop", true, false) as Node3D
 	if prop:
 		prop.rotation.y += dt * (4.0 + speed * 3.0)
-	bubble.visible = f.protect_t > 0.0 and (f.protect_t > 0.6 or fmod(f.protect_t, 0.2) > 0.1)
+	var saved := f.protect_t > 0.0 and (f.protect_t > 0.6 or fmod(f.protect_t, 0.2) > 0.1)
+	bubble.visible = saved or f.shield_t > 0.0 or f.catch_t > 0.0
+	if bubble.visible:
+		var bc := Powers.color(Powers.SHIELD) if f.shield_t > 0.0 else (Powers.color(Powers.CATCH) if f.catch_t > 0.0 else Color(0.7, 0.92, 1.0))
+		bubble.material_override = MeshKit.mat(Color(bc, 0.45 if not saved else 0.28), 0.1, 0.5)
+		bubble.scale = Vector3.ONE * (1.0 + 0.05 * sin(_t * 20.0))
+	frost.visible = f.slow_t > 0.0
+	for g in glow:
+		g.visible = f.armed
+		g.scale = Vector3.ONE * (1.0 + 0.2 * sin(_t * 16.0))
 	body.visible = f.mercy_t <= 0.0 or f.mercy_t < 0.02 or fmod(f.mercy_t, 0.16) > 0.05 or f.held_by >= 0
 	MeshKit.place_blob(blob, position, arena)
 	if ring:
