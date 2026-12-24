@@ -3,12 +3,13 @@
 Local multiplayer brawler for up to 8 players: grab rocks, rockets, bombs or each other, and throw.
 Built with Godot 4.7.2 (`~/Tools/godot/godot`).
 
-**Status:** solo and Wi-Fi play work, with 10 powers, 7 stages and custom characters. Sound, polish and phone builds come next.
+**Status:** solo and Wi-Fi play work, with 10 powers, 7 stages, custom characters, sound and settings.
 Design: [`docs/superpowers/specs/2026-12-24-throwing-showdown-design.md`](docs/superpowers/specs/2026-12-24-throwing-showdown-design.md)
 
 ```bash
 ~/Tools/godot/godot --path .   # play
 tools/check.sh                 # every test, in parallel
+tools/build.sh android         # build/ThrowingShowdown.apk (also: desktop, all)
 ```
 
 | | Move | Grab / Throw | Jump | Power | Menu |
@@ -27,6 +28,16 @@ conveyor belts. To add a stage, add a map there and a colour theme in `src/game/
 One device picks **Host a game**; the others pick **Join a game** on the same Wi-Fi or hotspot. No internet needed.
 If a PC hosts and others cannot see it, its firewall must allow UDP 47720-47721 from the local network.
 Everyone needs the same game version.
+
+## Installing on a phone
+
+Copy `build/ThrowingShowdown.apk` to the phone and open it; Android asks once to allow installing from that app.
+It needs Android 7 or newer. The APK is signed with a debug key: fine for your own devices, not for the Play Store.
+`tools/android/` holds two small additions to Godot's template: Wi-Fi discovery and high refresh rates.
+
+## Sound
+
+`python3 tools/gen_audio.py` synthesizes everything in `assets/audio/`. `src/game/sounds.gd` says which event plays what.
 
 ## How the network works
 

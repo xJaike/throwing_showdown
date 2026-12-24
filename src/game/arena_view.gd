@@ -71,7 +71,7 @@ func _ring(n: Node3D, spots: Dictionary, th: Dictionary, r: int) -> void:
 					_lava = _own(Color("#ff5a1a"))
 					_lava.emission_enabled = true
 					_lava.emission = Color("#ff4a10")
-				_multi(n, at, MeshKit.box(Vector3(2, 0.5, 2)), _lava, Vector3(0, -0.32, 0))
+				_multi(n, at, MeshKit.box(Vector3(2, 0.5, 2)), _lava, Vector3(0, -0.29, 0))
 				_multi(n, at, MeshKit.ball(0.3, 8), MeshKit.mat(Color("#ffc040"), 1.0, 1.5), Vector3(0.3, -0.2, -0.3))
 			"S", "T":
 				_multi(n, at, flat, MeshKit.mat(Color("#4d5563")), Vector3(0, -0.25, 0))
@@ -134,6 +134,9 @@ func _sky(th: Dictionary, arena: Arena) -> void:
 	sun.rotation = Vector3(-1.05, 0.55, 0)
 	sun.light_color = Color("#fff0d6")
 	sun.light_energy = 0.7 if arena.storm else 0.95
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":   # older phones: OpenGL adds light brighter
+		sun.light_energy *= 0.42
+		env.ambient_light_energy *= 0.85
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 55.0

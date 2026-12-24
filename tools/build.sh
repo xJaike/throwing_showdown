@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the game into build/. Usage: tools/build.sh [android|desktop|all]
+# Builds the game into build/. Usage: tools/build.sh [android|desktop|all|emulator]
+# "emulator" makes build/emulator.apk, which draws with OpenGL because the Android emulator shows Vulkan as black.
 # Android gives a debug-signed APK for sharing between your own phones (not for the Play Store).
 set -eo pipefail
 cd "$(dirname "$0")/.."
@@ -19,13 +20,15 @@ if [ "$MODE" != desktop ]; then
   fi
   # adds the multicast lock LAN discovery needs, and high refresh rates
   cp tools/android/*.java android/build/src/main/java/com/godot/game/
-  rm -f build/ThrowingShowdown.apk
-  timeout 1500 $GODOT --headless --path . --export-debug "Android" build/ThrowingShowdown.apk >build/android.log 2>&1 || true
-  [ -s build/ThrowingShowdown.apk ] || { grep -iE "error|fail|wrong" build/android.log | head; exit 1; }
+  PRESET="Android"; APK=build/ThrowingShowdown.apk
+  if [ "$MODE" = emulator ]; then PRESET="Android emulator"; APK=build/emulator.apk; fi
+  rm -f $APK
+  timeout 1500 $GODOT --headless --path . --export-debug "$PRESET" $APK >build/android.log 2>&1 || true
+  [ -s $APK ] || { grep -iE "error|fail|wrong" build/android.log | head; exit 1; }
 fi
-if [ "$MODE" != android ]; then
+if [ "$MODE" = desktop ] || [ "$MODE" = all ]; then
   $GODOT --headless --path . --export-release "Windows" build/ThrowingShowdown.exe >build/windows.log 2>&1 & W=$!
   $GODOT --headless --path . --export-release "Linux" build/ThrowingShowdown.x86_64 >build/linux.log 2>&1 & L=$!
   wait $W $L
 fi
-ls -lh build | grep Throwing
+ls -lh build | grep -E "apk|exe|x86"

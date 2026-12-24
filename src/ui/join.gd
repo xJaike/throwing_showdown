@@ -66,10 +66,10 @@ func _process(dt: float) -> void:
 
 func _join_host(sid: int) -> void:
 	if Game.net:
-		for k in Game.net.discovery.hosts:
-			if Game.net.discovery.hosts[k].sid == sid:
-				_join(k)
-				return
+		var hosts: Dictionary = Game.net.discovery.hosts
+		var at := hosts.keys().filter(func(k): return hosts[k].sid == sid)
+		if not at.is_empty():
+			_join(at[0], at)
 
 func _join_typed() -> void:
 	var a := ip.text.strip_edges().replace(",", ".")
@@ -78,12 +78,12 @@ func _join_typed() -> void:
 	else:
 		status.text = "That is not an address like 192.168.1.20."
 
-func _join(address: String) -> void:
+func _join(address: String, others := []) -> void:
 	if _joining or Game.net == null:
 		return
 	_joining = true
 	status.text = "Joining..."
-	Game.net.join_game(address)
+	Game.net.join_game(address, others)
 
 func _on_result(ok: bool, _reason: String) -> void:
 	Game.goto("res://scenes/lobby.tscn" if ok else "res://scenes/menu.tscn")

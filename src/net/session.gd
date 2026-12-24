@@ -14,6 +14,8 @@ var host := false
 var ended := false
 var players := {}               # peer id -> {name, color, power, ready}
 var bots := 0
+var _tries: Array = []          # addresses still to try when joining
+var _patience := Timer.new()
 var stage := 0
 var in_match := false
 var match_node: Node = null
@@ -29,9 +31,12 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_child(discovery)
+	_patience.one_shot = true
+	_patience.timeout.connect(_next_address)
+	add_child(_patience)
 	multiplayer.peer_disconnected.connect(_on_left)
 	multiplayer.connected_to_server.connect(func(): _hello.rpc_id(1, NetCodec.VERSION, Game.profile()))
-	multiplayer.connection_failed.connect(func(): end("Could not reach that game."))
+	multiplayer.connection_failed.connect(_next_address)
 	multiplayer.server_disconnected.connect(func(): end("The host closed the game."))
 
 static func create() -> NetSession:
@@ -54,13 +59,27 @@ func host_game() -> String:
 	discovery.start_host(_advert())
 	return ""
 
-func join_game(ip: String) -> void:
+## `others` are more addresses where the same game was heard (a PC with a VPN or two network
+## cards has several, and not all of them can be joined): each gets a turn.
+func join_game(ip: String, others: Array = []) -> void:
+	_tries = [ip] + others.filter(func(a): return a != ip)
+	discovery.stop()
+	_next_address()
+
+func _next_address() -> void:
+	if ended or (peer and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED):
+		return
+	if _tries.is_empty():
+		end("Could not reach that game. Check that both devices are on the same Wi-Fi; if a PC hosts, its firewall may be blocking the game.")
+		return
+	if peer:
+		peer.close()
 	peer = ENetMultiplayerPeer.new()
-	if peer.create_client(ip, PORT) != OK:
-		end("That address does not work.")
+	if peer.create_client(_tries.pop_front(), PORT) != OK:
+		_patience.start(0.1)
 		return
 	multiplayer.multiplayer_peer = peer
-	discovery.stop()
+	_patience.start(7.0 if _tries.is_empty() else 2.5)
 
 func leave() -> void:
 	if ended:

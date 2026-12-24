@@ -23,6 +23,8 @@ func _initialize() -> void:
 	game.match_seed = int(kv.seed)
 	game.match_stage = int(kv.get("stage", "0"))
 	game.look = load("res://src/core/look.gd").clean(Array(kv.get("look", "0,0,0,0").split(",")).map(func(x): return int(x)))
+	for x in kv.get("set", "").split(",", false):      # e.g. set=swap:1,buttons:2
+		game.settings[x.get_slice(":", 0)] = int(x.get_slice(":", 1))
 	if kv.has("time"):
 		game.set_meta("start_time", float(kv.time))
 	game.roster = [{"name": "Player", "color": 0, "is_bot": kv.has("auto"), "look": game.look, "power": int(kv.get("power", "0"))}]

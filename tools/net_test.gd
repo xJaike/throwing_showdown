@@ -74,7 +74,10 @@ func _client(S: GDScript):
 	n.discovery.start_client()
 	if not await _until(func(): return not n.discovery.hosts.is_empty(), 12.0):
 		return await _done(false, "discovery found nothing")
-	n.join_game(n.discovery.hosts.keys()[0])
+	if kv.scenario == "hostquit":               # heard at a dead address first: must move on to the real one
+		n.join_game("192.0.2.1", n.discovery.hosts.keys())
+	else:
+		n.join_game(n.discovery.hosts.keys()[0])
 	if not await _until(func(): return n.players.size() > 0, 6.0):
 		return await _done(false, "could not join")
 	if late:
