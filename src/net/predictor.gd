@@ -42,7 +42,7 @@ func reconcile(f: Fighter, auth: Fighter, ack: int, arena: Arena, dt: float) -> 
 
 const FIELDS := ["pos", "vel", "facing", "lp", "grounded", "out", "thrown", "armed", "held_item", "held_fighter",
 	"held_by", "thrown_by", "throw_mod", "escape", "kos", "stun_t", "protect_t", "nograb_t", "mercy_t", "respawn_t",
-	"catch_t", "shield_t", "slow_t", "cool_t"]
+	"catch_t", "shield_t", "slow_t", "cool_t", "act", "act_t", "act_len"]
 
 static func copy(to: Fighter, from: Fighter) -> void:
 	for k in FIELDS:

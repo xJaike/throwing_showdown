@@ -7,6 +7,10 @@ var player_name := ""
 var color := 0
 var power := Powers.HOMING
 var bots := 3
+var look: Array = [0, 0, 0, 0]
+var stage := 0                  # chosen in the lobby; Stages.RANDOM picks one per match
+var match_stage := 0            # the one being played
+var wardrobe_from := "res://scenes/menu.tscn"
 var settings := {"vibrate": true}
 var net: NetSession = null      # null when playing solo
 var message := ""               # shown once on the title screen
@@ -25,6 +29,8 @@ func _ready() -> void:
 		player_name = p.name
 		color = p.color
 		power = p.power
+		look = Look.clean(cfg.get_value("player", "look", look))
+		stage = Stages.clean(int(cfg.get_value("match", "stage", 0)))
 		bots = clampi(int(cfg.get_value("match", "bots", bots)), 0, Tuning.MAX_PLAYERS - 1)
 		settings.vibrate = bool(cfg.get_value("settings", "vibrate", true))
 
@@ -42,26 +48,32 @@ func save() -> void:
 	cfg.set_value("player", "name", player_name)
 	cfg.set_value("player", "color", color)
 	cfg.set_value("player", "power", power)
+	cfg.set_value("player", "look", look)
+	cfg.set_value("match", "stage", stage)
 	cfg.set_value("match", "bots", bots)
 	cfg.set_value("settings", "vibrate", settings.vibrate)
 	cfg.save(SAVE_PATH)
 
 func profile(ready := false) -> Dictionary:
-	return {"name": player_name, "color": color, "power": power, "ready": ready}
+	return {"name": player_name, "color": color, "power": power, "look": look, "ready": ready}
 
 ## Humans first, then bots with the colours left over and random powers.
 static func build_roster(humans: Array, bot_count: int) -> Array:
 	var out := []
 	var used := []
 	for h in humans:
-		out.append({"name": h.name, "color": h.color, "power": h.power, "is_bot": false})
+		out.append({"name": h.name, "color": h.color, "power": h.power, "look": h.get("look", [0, 0, 0, 0]), "is_bot": false})
 		used.append(h.color)
 	var free := range(Tuning.MAX_PLAYERS).filter(func(c): return not c in used)
 	for i in mini(bot_count, Tuning.MAX_PLAYERS - humans.size()):
-		out.append({"name": Bot.NAMES[i], "color": free[i], "power": randi() % Powers.COUNT, "is_bot": true})
+		out.append({"name": Bot.NAMES[i], "color": free[i], "power": randi() % Powers.COUNT, "look": Look.random(), "is_bot": true})
 	return out
 
+static func pick_stage(choice: int) -> int:
+	return choice if choice >= 0 else randi() % Stages.LIST.size()
+
 func start_solo() -> void:
+	match_stage = pick_stage(stage)
 	bots = clampi(bots, 1, Tuning.MAX_PLAYERS - 1)
 	save()
 	my_id = 0

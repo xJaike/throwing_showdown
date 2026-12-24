@@ -4,11 +4,12 @@ extends Node3D
 
 var ui := Control.new()
 var _views: Array[FighterView] = []
-var _arena := Arena.new()
+var _arena := Arena.new(0)
 
 func _ready() -> void:
 	var stage := ArenaView.new()
 	add_child(stage)
+	_arena.blocks.clear()
 	stage.setup(_arena)
 	var cam := Camera3D.new()
 	cam.fov = 40
@@ -29,9 +30,10 @@ func build() -> void:
 func on_back() -> void:
 	Game.goto("res://scenes/menu.tscn")
 
-func pose(p: Vector3, color: int, facing := PI * 0.5) -> FighterView:
+func pose(p: Vector3, color: int, facing := PI * 0.5, look := []) -> FighterView:
 	var f := Fighter.new()
 	f.color = color
+	f.look = Look.clean(look)
 	f.pos = p
 	f.facing = facing
 	var v := FighterView.new()

@@ -18,6 +18,7 @@ func _initialize() -> void:
 	game.player_name = "P" + kv.id
 	game.color = 2                          # everyone wants the same colour
 	game.power = int(kv.id) % 10
+	game.look = [int(kv.id), 1, 2, 3]
 	var S: GDScript = load("res://src/net/session.gd")
 	var D: GDScript = load("res://src/net/discovery.gd")
 	S.PORT = int(kv.base)
@@ -32,6 +33,7 @@ func _host(S: GDScript):
 	var err: String = n.host_game()
 	if err != "":
 		return await _done(false, err)
+	n.set_stage({"full": 5, "quit": 1, "late": 3}.get(kv.scenario, 0))
 	if kv.scenario == "late":
 		n.set_bots(3)
 	if not await _until(func(): return n.players.size() == int(kv.clients) + 1 and n.can_start(), 15.0):
@@ -112,6 +114,8 @@ func _play(n):
 	if not await _until(_in_match, 20.0):
 		return await _done(false, "no match")
 	var m = current_scene
+	if m.sim.fighters.filter(func(f): return f.look == game.look).size() != 1 or m.sim.arena.stage != {"full": 5, "quit": 1, "late": 3}.get(kv.scenario, 0):
+		return await _done(false, "wrong stage or look")
 	if kv.scenario == "quit" and kv.id == "2":
 		await create_timer(4.0).timeout
 		n.leave()

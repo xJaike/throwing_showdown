@@ -14,6 +14,7 @@ var host := false
 var ended := false
 var players := {}               # peer id -> {name, color, power, ready}
 var bots := 0
+var stage := 0
 var in_match := false
 var match_node: Node = null
 var discovery := LanDiscovery.new()
@@ -103,7 +104,8 @@ static func clean_profile(p: Dictionary) -> Dictionary:
 		var v = p.get(k, 0)
 		return clampi(int(v), 0, hi) if typeof(v) in [TYPE_INT, TYPE_FLOAT] else 0
 	return {"name": n if n != "" else "Player", "color": num.call("color", Tuning.MAX_PLAYERS - 1),
-		"power": num.call("power", Powers.COUNT - 1), "ready": p.get("ready", false) is bool and p.get("ready", false)}
+		"power": num.call("power", Powers.COUNT - 1), "look": Look.clean(p.get("look", [])),
+		"ready": p.get("ready", false) is bool and p.get("ready", false)}
 
 ## Keeps colours unique: the wanted one if free, else what they had, else the first free.
 func _claim_color(id: int, want: int) -> int:
@@ -166,17 +168,22 @@ func set_bots(n: int) -> void:
 	bots = clampi(n, 0, Tuning.MAX_PLAYERS - players.size())
 	push_lobby()
 
+func set_stage(s: int) -> void:
+	stage = Stages.clean(s)
+	push_lobby()
+
 func push_lobby() -> void:
 	bots = clampi(bots, 0, Tuning.MAX_PLAYERS - players.size())
 	discovery.info = _advert()
-	_lobby.rpc(players, bots, in_match)
+	_lobby.rpc(players, bots, in_match, stage)
 	lobby_changed.emit()
 
 @rpc("authority", "reliable")
-func _lobby(list: Dictionary, bot_count: int, busy: bool) -> void:
+func _lobby(list: Dictionary, bot_count: int, busy: bool, stage_id: int) -> void:
 	var first := players.is_empty()
 	players = list
 	bots = bot_count
+	stage = Stages.clean(stage_id)
 	in_match = busy
 	if first:
 		_set_timeout(1)
@@ -217,22 +224,25 @@ func start_match() -> void:
 	in_match = true
 	_tick = 0
 	discovery.info = _advert()
+	var where: int = Game.pick_stage(stage)
+	var seed_value := randi() & 0x7fffffff       # clients need it to foresee lightning
 	for i in ids.size():
 		if ids[i] != 1:
-			_start.rpc_id(ids[i], roster, i)
-	_begin(roster, 0)
+			_start.rpc_id(ids[i], roster, i, where, seed_value)
+	_begin(roster, 0, where, seed_value)
 
 @rpc("authority", "reliable")
-func _start(roster: Array, id: int) -> void:
-	if roster.size() > Tuning.MAX_PLAYERS or id < 0 or id >= roster.size():
+func _start(roster: Array, id: int, where: int, seed_value: int) -> void:
+	if where < 0 or where >= Stages.LIST.size() or roster.size() > Tuning.MAX_PLAYERS or id < 0 or id >= roster.size():
 		return
 	in_match = true
-	_begin(roster, id)
+	_begin(roster, id, where, seed_value)
 
-func _begin(roster: Array, id: int) -> void:
+func _begin(roster: Array, id: int, where: int, seed_value: int) -> void:
+	Game.match_stage = where
 	Game.roster = roster
 	Game.my_id = id
-	Game.match_seed = randi()
+	Game.match_seed = seed_value
 	Game.goto("res://scenes/match.tscn")
 
 func match_ready(m: Node) -> void:

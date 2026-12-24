@@ -8,6 +8,7 @@ var about: Label
 var note: Label
 var go: Button
 var bots_label: Label
+var stage_label: Label
 var _ready_up := false
 
 func net() -> NetSession:
@@ -48,6 +49,7 @@ func build() -> void:
 		var b := UiKit.button("", func(): _pick_color(i), 20, 62)
 		b.custom_minimum_size = Vector2(62, 66)
 		colors.add_child(b)
+	who.add_child(UiKit.button("Character", _wardrobe, 26, 170))
 	right.add_child(UiKit.label("Choose your power", 28))
 	powers = GridContainer.new()
 	powers.columns = 2
@@ -73,6 +75,19 @@ func build() -> void:
 		bots_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bottom.add_child(bots_label)
 		bottom.add_child(UiKit.button("+", func(): _bots(1), 36, 76))
+	var picks := net() == null or hosting
+	if picks:
+		bottom.add_child(UiKit.button("<", func(): _stage(-1), 36, 76))
+	stage_label = UiKit.label("", 26)
+	stage_label.custom_minimum_size.x = 430
+	stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bottom.add_child(stage_label)
+	if picks:
+		bottom.add_child(UiKit.button(">", func(): _stage(1), 36, 76))
+	if hosting:
+		net().stage = Game.stage
+		net().push_lobby()
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(gap)
@@ -102,6 +117,18 @@ func _pick_power(i: int) -> void:
 func _describe(i: int) -> void:
 	var cd: float = Powers.INFO[i].cd
 	about.text = "%s: %s%s" % [Powers.INFO[i].name, Powers.INFO[i].text, " (%d s cooldown)" % int(cd) if cd > 0.0 else ""]
+
+func _stage(d: int) -> void:
+	var n := Stages.LIST.size() + 1
+	Game.stage = posmod(Game.stage + 1 + d, n) - 1
+	if net():
+		net().set_stage(Game.stage)
+	_refresh()
+
+func _wardrobe() -> void:
+	Game.save()
+	Game.wardrobe_from = "res://scenes/lobby.tscn"
+	Game.goto("res://scenes/wardrobe.tscn")
 
 func _bots(d: int) -> void:
 	if net():
@@ -164,6 +191,8 @@ func _refresh() -> void:
 		var on: bool = Game.power == i
 		var c := Powers.color(i)
 		b.add_theme_stylebox_override("normal", UiKit._box(Color(c, 0.45 if on else 0.12), c if on else Color(c, 0.35)))
+	var st: int = net().stage if net() else Game.stage
+	stage_label.text = Stages.title(st) + ("\n" + Stages.LIST[st].text if st >= 0 else "\nA different one each match.")
 	if bots_label:
 		bots_label.text = "%d bot%s" % [bots, "" if bots == 1 else "s"]
 	if net() == null:

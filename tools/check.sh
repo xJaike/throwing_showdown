@@ -12,7 +12,7 @@ tools/test.sh slow >"$L/slow" 2>&1 & P2=$!
 tools/lint.sh >"$L/lint" 2>&1 & P3=$!
 timeout 60 $GODOT --headless --path . -s res://tools/flow_test.gd >"$L/flow" 2>&1 & P4=$!
 tools/net_test.sh >"$L/lan" 2>&1 & P5=$!
-SHARDS=8
+SHARDS=12
 for i in $(seq 0 $((SHARDS-1))); do
   timeout 120 $GODOT --headless --path . -s res://tools/balance.gd -- $i $SHARDS >"$L/bal$i" 2>&1 & B="$B $!"
 done

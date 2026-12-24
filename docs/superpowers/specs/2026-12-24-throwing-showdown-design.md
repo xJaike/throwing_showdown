@@ -118,3 +118,15 @@ Rules and network code are written test-first. Each step ends with passing tests
 - **Needs you:** real controller feel, touch comfort and frame rate on real phones, and Wi-Fi with several devices. I'll report these as untested until you've tried them.
 
 **Known risk:** a firewall on a hosting PC may block other devices. The README will cover UDP 47720–47721. I won't change your firewall; I'll give you the command if it's needed.
+
+
+## Changes after the first playtest (2026-12-24)
+
+Feedback: too fast, grabbing felt instant, arena too small; wanted more stages, dangers and customization.
+
+- **Pace:** slower running and throws. Grab = reach, then lift; throw = wind-up. Heavier things take longer. Hits interrupt.
+- **Stages:** seven, six of them 36 x 24 m (Broken Isles, Frozen Lake and Storm Deck are cut-out shapes of that size).
+  Hazards: lava, ice, holes, spikes, belts, lightning. Always announced or visible beforehand.
+- **Camera:** follows you closely, with edge arrows toward others; shows everyone once you are out.
+- **Characters:** hat, face, back item, skin and colour. Cosmetic only.
+- `src/core/tuning.gd` holds the current numbers; they replace the ones above.

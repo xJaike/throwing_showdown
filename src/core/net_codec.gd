@@ -1,7 +1,7 @@
 class_name NetCodec
 ## Binary network messages. Pure functions; anything malformed decodes to an empty result.
 
-const VERSION := 1
+const VERSION := 2
 const POS := 256.0          # position and velocity steps per metre
 const MAX_PACKET := 1200
 const INPUT_COPIES := 4     # each input packet repeats the last few inputs
@@ -44,6 +44,9 @@ static func pack(sim: MatchSim, tick: int) -> PackedByteArray:
 		for t in [f.stun_t, f.protect_t, f.nograb_t, f.mercy_t, f.respawn_t, f.catch_t, f.shield_t, f.slow_t]:
 			_t(b, t)
 		_t(b, f.cool_t, 20.0)
+		b.put_u8(f.act)
+		_t(b, f.act_t, 100.0)
+		_t(b, f.act_len, 100.0)
 	b.put_u8(sim.items.size())
 	for it in sim.items:
 		b.put_u16(it.id & 0xffff)
@@ -56,7 +59,7 @@ static func pack(sim: MatchSim, tick: int) -> PackedByteArray:
 	return b.data_array
 
 const HEAD_BYTES := 17
-const FIGHTER_BYTES := 34
+const FIGHTER_BYTES := 37
 const ITEM_BYTES := 18
 
 ## {tick, time, countdown, rings, warn, over, winner, fighters: [Fighter], items: [Item]} or {}.
@@ -92,6 +95,9 @@ static func unpack(data: PackedByteArray) -> Dictionary:
 		for k in ["stun_t", "protect_t", "nograb_t", "mercy_t", "respawn_t", "catch_t", "shield_t", "slow_t"]:
 			f.set(k, b.get_u8() / 60.0)
 		f.cool_t = b.get_u8() / 20.0
+		f.act = clampi(b.get_u8(), 0, Fighter.MISS)
+		f.act_t = b.get_u8() / 100.0
+		f.act_len = maxf(b.get_u8() / 100.0, 0.01)
 		s.fighters.append(f)
 	var m := b.get_u8()
 	if data.size() != HEAD_BYTES + n * FIGHTER_BYTES + 1 + m * ITEM_BYTES:

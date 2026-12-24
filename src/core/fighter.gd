@@ -3,10 +3,16 @@ extends RefCounted
 ## One player's state and movement. move() depends only on this fighter, the input and
 ## the arena, so network clients can predict and replay it.
 
+enum { IDLE, REACH, LIFT, WINDUP, MISS }
+
 var id := 0
 var name := ""
 var color := 0
 var is_bot := false
+var look: Array = [0, 0, 0, 0]
+var act := IDLE             # grabbing and throwing take time
+var act_t := 0.0
+var act_len := 1.0
 var pos := Vector3.ZERO     # feet
 var vel := Vector3.ZERO
 var facing := 0.0           # angle on the floor: 0 = +x, PI/2 = +z
@@ -42,6 +48,23 @@ func active() -> bool:
 func can_act() -> bool:
 	return active() and stun_t <= 0.0 and held_by < 0 and not thrown
 
+func start(what: int, secs: float) -> void:
+	act = what
+	act_t = secs
+	act_len = secs
+
+## 0 at the start of the current action, 1 at its end.
+func act_progress() -> float:
+	return clampf(1.0 - act_t / maxf(act_len, 0.01), 0.0, 1.0)
+
+## How far a held thing has been raised: 0 at the feet, 1 overhead.
+func lifted() -> float:
+	return smoothstep(0.0, 1.0, act_progress()) if act == LIFT else 1.0
+
+func carry_point(height: float) -> Vector3:
+	var k := lifted()
+	return pos + forward() * 0.75 * (1.0 - k) + Vector3(0, lerpf(0.25, height, k), 0)
+
 func forward() -> Vector3:
 	return Vector3(cos(facing), 0, sin(facing))
 
@@ -50,6 +73,11 @@ static func clean_stick(input: Dictionary) -> Vector2:
 	return v.limit_length(1.0) if v.is_finite() else Vector2.ZERO
 
 func tick_timers(dt: float) -> void:
+	if act != IDLE:
+		act_t -= dt
+		if act_t <= 0.0:
+			act = IDLE
+			act_t = 0.0
 	stun_t = maxf(0.0, stun_t - dt)
 	protect_t = maxf(0.0, protect_t - dt)
 	nograb_t = maxf(0.0, nograb_t - dt)
@@ -64,21 +92,25 @@ func tick_timers(dt: float) -> void:
 func move(input: Dictionary, arena: Arena, dt: float) -> String:
 	var touched := ""
 	var flat := Vector2(vel.x, vel.z)
+	var ice := grounded and pos.y < 0.3 and arena.zone(pos.x, pos.z) == "I"
 	if can_act():
 		var stick := clean_stick(input)
-		var accel := Tuning.ACCEL_GROUND if grounded else Tuning.ACCEL_AIR
-		flat = flat.move_toward(stick * Tuning.RUN_SPEED * carry_mul * (Tuning.SLOW_MULT if slow_t > 0.0 else 1.0), accel * dt)
-		if stick.length() > 0.15:
+		var accel := Tuning.ICE_ACCEL if ice else (Tuning.ACCEL_GROUND if grounded else Tuning.ACCEL_AIR)
+		flat = flat.move_toward(stick * Tuning.RUN_SPEED * Tuning.ACT_SPEED[act] * carry_mul * (Tuning.SLOW_MULT if slow_t > 0.0 else 1.0), accel * dt)
+		if stick.length() > 0.15 and act != REACH and act != LIFT:
 			facing = stick.angle()
-		if input.get("jump", false) and grounded:
+		if input.get("jump", false) and grounded and act == IDLE:
 			vel.y = Tuning.JUMP_SPEED * (0.8 if carry_mul < 0.99 else 1.0)
 			grounded = false
 	elif grounded:
-		flat = flat.move_toward(Vector2.ZERO, 26.0 * dt)
+		flat = flat.move_toward(Vector2.ZERO, (Tuning.ICE_FRICTION if ice else 22.0) * dt)
 	vel.x = flat.x
 	vel.z = flat.y
 	vel.y -= Tuning.GRAVITY * dt
 	pos += vel * dt
+	if grounded and pos.y < 0.3:
+		var belt := arena.belt(pos.x, pos.z) * Tuning.BELT_SPEED * dt
+		pos += Vector3(belt.x, 0, belt.y)
 	var push := arena.push_out(pos, Tuning.RADIUS)
 	if push != Vector3.ZERO:
 		pos += push

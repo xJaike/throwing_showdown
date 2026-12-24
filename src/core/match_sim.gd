@@ -4,7 +4,7 @@ extends RefCounted
 ## step() takes {fighter id: input} and returns the events of that tick for effects,
 ## sound and network. Inputs: {x, z, grab, jump, power}; buttons are "pressed this tick".
 
-var arena := Arena.new()
+var arena: Arena
 var fighters: Array[Fighter] = []
 var items: Array[Item] = []
 var rng := RandomNumberGenerator.new()
@@ -17,8 +17,9 @@ var _next_item := 1
 var _spawn_t := 0.0
 var _events: Array = []
 
-static func create(roster: Array, seed_value: int) -> MatchSim:
+static func create(roster: Array, seed_value: int, stage := Stages.YARD) -> MatchSim:
 	var s := MatchSim.new()
+	s.arena = Arena.new(stage, seed_value)
 	s.rng.seed = seed_value
 	s.countdown = Tuning.COUNTDOWN
 	for i in roster.size():
@@ -26,6 +27,7 @@ static func create(roster: Array, seed_value: int) -> MatchSim:
 		f.id = i
 		f.name = roster[i].get("name", "Player")
 		f.color = int(roster[i].get("color", i))
+		f.look = Look.clean(roster[i].get("look", []))
 		f.power = clampi(int(roster[i].get("power", Powers.NONE)), -1, Powers.COUNT - 1)
 		f.is_bot = roster[i].get("is_bot", false)
 		f.pos = s.arena.start_pos(i, roster.size())
@@ -36,11 +38,11 @@ static func create(roster: Array, seed_value: int) -> MatchSim:
 	return s
 
 ## Empty arena with no countdown or object spawning (tests).
-static func bare(n: int) -> MatchSim:
+static func bare(n: int, stage := Stages.YARD) -> MatchSim:
 	var roster := []
 	for i in n:
 		roster.append({"name": "P%d" % (i + 1)})
-	var s := create(roster, 1)
+	var s := create(roster, 1, stage)
 	s.items.clear()
 	s.spawning = false
 	s.countdown = 0.0
@@ -73,6 +75,7 @@ func step(inputs: Dictionary, dt: float) -> Array:
 		if not over:
 			time += dt
 			_step_sudden_death()
+			_step_storm(dt)
 			_step_spawns(dt)
 		for f in fighters:
 			_step_fighter(f, inputs.get(f.id, {}), dt)
@@ -93,7 +96,7 @@ func step(inputs: Dictionary, dt: float) -> Array:
 
 func _step_sudden_death() -> void:
 	var t := time - Tuning.SUDDEN_DEATH_AT
-	if t < 0.0 or arena.rings_gone >= Arena.RINGS:
+	if t < 0.0 or arena.rings_gone >= arena.rings:
 		return
 	var due := arena.rings_gone * Tuning.RING_EVERY
 	if t >= due + Tuning.RING_WARN:
@@ -114,24 +117,32 @@ func _step_fighter(f: Fighter, input: Dictionary, dt: float) -> void:
 		if f.respawn_t <= 0.0:
 			_respawn(f)
 		return
+	var doing := f.act
 	f.tick_timers(dt)
 	if f.held_by >= 0:
 		_struggle(f, input, dt)
 		return
-	if f.can_act() and input.get("power", false):
+	if doing != Fighter.IDLE and f.act == Fighter.IDLE:
+		_finish(f, doing)
+	var free := f.can_act() and f.act == Fighter.IDLE
+	if free and input.get("power", false):
 		_use_power(f, input)
-	if f.can_act() and input.get("grab", false):
+	if free and f.act == Fighter.IDLE and input.get("grab", false):
 		if f.held_item >= 0 or f.held_fighter >= 0:
 			var stick := Fighter.clean_stick(input)
 			if stick.length() > 0.15:
 				f.facing = stick.angle()
-			_throw(f)
+			var it := item(f.held_item)
+			f.start(Fighter.WINDUP, Tuning.WINDUP_ITEM[it.kind] if it else Tuning.WINDUP_FIGHTER)
+			f.protect_t = 0.0
+			emit("windup", {"id": f.id})
 		else:
-			_grab(f)
+			_reach_out(f)
 	f.carry_mul = _carry_mul(f)
 	var touched := f.move(input, arena, dt)
 	if f.thrown:
 		_step_thrown(f, touched)
+	_step_ground(f)
 	if f.pos.y < Tuning.FALL_Y:
 		_fell(f)
 
@@ -144,7 +155,8 @@ func _carry_mul(f: Fighter) -> float:
 func _struggle(f: Fighter, input: Dictionary, dt: float) -> void:
 	var h := fighter(f.held_by)
 	var hold := Tuning.GRIP_HOLD if h.power == Powers.GRIP else 1.0
-	f.escape -= dt / (Tuning.ESCAPE_TIME * hold)
+	if h.act != Fighter.LIFT:
+		f.escape -= dt / (Tuning.ESCAPE_TIME * hold)
 	for b in ["grab", "jump", "power"]:
 		if input.get(b, false):
 			f.escape -= Tuning.MASH_VALUE / hold
@@ -155,7 +167,48 @@ func _struggle(f: Fighter, input: Dictionary, dt: float) -> void:
 		h.stun_t = maxf(h.stun_t, 0.3)
 		emit("escape", {"id": f.id})
 
-func _grab(f: Fighter) -> void:
+## Pressing grab starts a reach; what is in front when it ends gets taken.
+func _reach_out(f: Fighter) -> void:
+	f.protect_t = 0.0
+	var t := _target(f)
+	f.start(Fighter.REACH, Tuning.REACH_FIGHTER if t is Fighter else Tuning.REACH_ITEM)
+	emit("reach", {"id": f.id})
+
+func _finish(f: Fighter, doing: int) -> void:
+	if not f.can_act():
+		return
+	if doing == Fighter.REACH:
+		_take(f, _target(f))
+	elif doing == Fighter.WINDUP and (f.held_item >= 0 or f.held_fighter >= 0):
+		_throw(f)
+
+## Floor hazards under a fighter's feet.
+func _step_ground(f: Fighter) -> void:
+	if f.out or f.thrown or not f.grounded or f.pos.y > 0.3:
+		return
+	match arena.zone(f.pos.x, f.pos.z):
+		"L":
+			if damage(f, Tuning.LAVA_DAMAGE, _blame(f), Vector3(0, 5.5, 0), 0.0):
+				emit("burn", {"p": f.pos})
+		"S", "T":
+			if Arena.spike_state(arena.zone(f.pos.x, f.pos.z), time) == 2:
+				damage(f, Tuning.SPIKE_DAMAGE, _blame(f), Vector3(0, 6.0, 0))
+
+## Whoever sent you into a hazard gets the credit.
+func _blame(f: Fighter) -> int:
+	return f.last_hit_by if f.last_hit_t > 0.0 else -1
+
+func _step_storm(dt: float) -> void:
+	if not arena.storm or time < Tuning.STORM_FIRST:
+		return
+	var k := int(floorf((time - Tuning.STORM_FIRST) / Tuning.STORM_EVERY))
+	if Arena.wave_time(k) > time - dt:
+		for p in arena.wave_spots(k):
+			emit("bolt", {"p": p})
+			blast(p, Tuning.BOLT_REACH, Tuning.BOLT_DAMAGE, -1)
+
+## Nearest thing in reach: an Item, a Fighter or null.
+func _target(f: Fighter) -> RefCounted:
 	var best := INF
 	var target_item: Item = null
 	var target: Fighter = null
@@ -173,24 +226,31 @@ func _grab(f: Fighter) -> void:
 		if d < best:
 			best = d
 			target = o
-	f.protect_t = 0.0
-	if target:
+	return target if target else target_item
+
+func _take(f: Fighter, t: RefCounted) -> void:
+	if t is Fighter:
+		var target: Fighter = t
 		_drop_all(target)
 		target.held_by = f.id
 		target.escape = 1.0
 		target.vel = Vector3.ZERO
 		f.held_fighter = target.id
+		f.start(Fighter.LIFT, Tuning.LIFT_FIGHTER)
 		_credit(target, f.id)
 		emit("grab_fighter", {"id": f.id, "target": target.id})
-	elif target_item:
-		target_item.state = Item.HELD
-		target_item.holder = f.id
-		target_item.thrower = -1
-		f.held_item = target_item.id
-		if target_item.kind == Item.BOMB and target_item.fuse < 0.0:
-			target_item.fuse = Tuning.BOMB_FUSE
-		emit("pickup", {"id": f.id, "item": target_item.id})
+	elif t is Item:
+		var it: Item = t
+		it.state = Item.HELD
+		it.holder = f.id
+		it.thrower = -1
+		f.held_item = it.id
+		f.start(Fighter.LIFT, Tuning.LIFT_ITEM[it.kind])
+		if it.kind == Item.BOMB and it.fuse < 0.0:
+			it.fuse = Tuning.BOMB_FUSE
+		emit("pickup", {"id": f.id, "item": it.id})
 	else:
+		f.start(Fighter.MISS, Tuning.MISS_TIME)
 		emit("miss", {"id": f.id})
 
 func fighter_reach(f: Fighter) -> float:
@@ -298,9 +358,10 @@ func _blink_spot(f: Fighter, dir: Vector3) -> Vector3:
 	var d := Tuning.BLINK_DIST
 	while d >= 0.5:
 		var p := f.pos + dir * d
-		var in_x := arena.has_floor(p.x + signf(p.x) * 0.4, p.z)
-		var in_z := arena.has_floor(p.x, p.z + signf(p.z) * 0.4)
-		if in_x and in_z and p.y > -0.6:
+		var solid := p.y > -0.6
+		for o in [Vector2(0.4, 0), Vector2(-0.4, 0), Vector2(0, 0.4), Vector2(0, -0.4)]:
+			solid = solid and arena.has_floor(p.x + o.x, p.z + o.y)
+		if solid:
 			p.y = maxf(p.y, 0.0)
 			if arena.push_out(p, Tuning.RADIUS) == Vector3.ZERO:
 				return p
@@ -400,6 +461,8 @@ func _release(h: Fighter) -> void:
 		t.grounded = false
 
 func _drop_all(f: Fighter) -> void:
+	f.act = Fighter.IDLE
+	f.act_t = 0.0
 	if f.held_fighter >= 0:
 		_release(f)
 	var it := item(f.held_item)
@@ -492,7 +555,7 @@ func _credit(f: Fighter, by: int) -> void:
 		f.last_hit_t = Tuning.CREDIT_TIME
 
 ## All harm except falling goes through here.
-func damage(f: Fighter, amount: float, by: int, knock := Vector3.ZERO) -> bool:
+func damage(f: Fighter, amount: float, by: int, knock := Vector3.ZERO, stun := Tuning.KNOCKDOWN_TIME) -> bool:
 	if over or not f.active() or f.protect_t > 0.0 or f.mercy_t > 0.0 or f.shield_t > 0.0:
 		return false
 	f.mercy_t = Tuning.MERCY_TIME
@@ -508,7 +571,7 @@ func damage(f: Fighter, amount: float, by: int, knock := Vector3.ZERO) -> bool:
 		if knock != Vector3.ZERO:
 			f.vel.y = maxf(f.vel.y, 3.0)
 			f.grounded = false
-		f.stun_t = maxf(f.stun_t, Tuning.KNOCKDOWN_TIME)
+		f.stun_t = maxf(f.stun_t, stun)
 	return true
 
 func _knock_out(f: Fighter, by: int) -> void:
@@ -548,7 +611,7 @@ func _carry() -> void:
 	for f in fighters:
 		var t := fighter(f.held_fighter)
 		if t:
-			t.pos = f.pos + Vector3(0, Tuning.CARRY_Y, 0)
+			t.pos = f.carry_point(Tuning.CARRY_Y)
 			t.vel = f.vel
 			t.facing = f.facing
 			t.grounded = false
@@ -556,7 +619,7 @@ func _carry() -> void:
 # ------------------------------------------------------------------ objects
 
 func _stock_target() -> int:
-	return mini(Tuning.MAX_ITEMS, 6 + fighters.size())
+	return mini(Tuning.MAX_ITEMS, 8 + fighters.size())
 
 func _random_kind() -> int:
 	var total := 0
@@ -579,7 +642,7 @@ func spawn_item(kind: int, p: Vector3) -> Item:
 	return it
 
 func _step_spawns(dt: float) -> void:
-	if not spawning or arena.rings_gone >= Arena.RINGS:
+	if not spawning or arena.rings_gone >= arena.rings:
 		return
 	_spawn_t += dt
 	if _spawn_t >= Tuning.ITEM_RESPAWN:
@@ -598,7 +661,7 @@ func _step_item(it: Item, dt: float) -> void:
 			return
 	if it.state == Item.HELD:
 		var h := fighter(it.holder)
-		it.pos = h.pos + Vector3(0, Tuning.CARRY_Y + it.radius(), 0)
+		it.pos = h.carry_point(Tuning.CARRY_Y + it.radius())
 		it.vel = Vector3.ZERO
 		return
 	it.age += dt
@@ -637,6 +700,16 @@ func _step_item(it: Item, dt: float) -> void:
 
 func _item_on_ground(it: Item, dt: float) -> void:
 	var flying := it.state == Item.FLYING
+	var zone := arena.zone(it.pos.x, it.pos.z) if it.pos.y < 0.8 else "#"
+	if zone == "L" and it.kind != Item.ROCKET and it.kind != Item.BOMB:
+		it.gone = true
+		emit("burn", {"p": it.pos})
+		return
+	if zone == "L":
+		explode(it)
+		return
+	var belt: Vector2 = Arena.BELTS.get(zone, Vector2.ZERO) * Tuning.BELT_SPEED * dt
+	it.pos += Vector3(belt.x, 0, belt.y)
 	if flying and (it.kind == Item.ROCKET or it.mod == Powers.EXPLOSIVE):
 		explode(it)
 		return
@@ -648,7 +721,7 @@ func _item_on_ground(it: Item, dt: float) -> void:
 	if fall > 3.0:
 		emit("land", {"item": it.id, "p": it.pos})
 	var rolls := it.kind == Item.BARREL and flying
-	var flat := Vector2(it.vel.x, it.vel.z).move_toward(Vector2.ZERO, (5.0 if rolls else 55.0) * dt)
+	var flat := Vector2(it.vel.x, it.vel.z).move_toward(Vector2.ZERO, (5.0 if rolls else (6.0 if zone == "I" else 45.0)) * dt)
 	it.vel.x = flat.x
 	it.vel.z = flat.y
 	# a rolling barrel stays dangerous; everything else is harmless once it touches down

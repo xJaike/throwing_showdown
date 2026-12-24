@@ -21,9 +21,13 @@ func _initialize() -> void:
 	root.add_child(vp)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	game.match_seed = int(kv.seed)
-	game.roster = [{"name": "Player", "color": 0, "is_bot": kv.has("auto"), "power": int(kv.get("power", "0"))}]
+	game.match_stage = int(kv.get("stage", "0"))
+	game.look = load("res://src/core/look.gd").clean(Array(kv.get("look", "0,0,0,0").split(",")).map(func(x): return int(x)))
+	if kv.has("time"):
+		game.set_meta("start_time", float(kv.time))
+	game.roster = [{"name": "Player", "color": 0, "is_bot": kv.has("auto"), "look": game.look, "power": int(kv.get("power", "0"))}]
 	for i in int(kv.bots):
-		game.roster.append({"name": load("res://src/core/bot.gd").NAMES[i], "color": i + 1, "is_bot": true, "power": (i + 1 + int(kv.seed)) % 10})
+		game.roster.append({"name": load("res://src/core/bot.gd").NAMES[i], "color": i + 1, "is_bot": true, "look": [(i + 2) % 13, i % 7, i % 6, i % 8], "power": (i + 1 + int(kv.seed)) % 10})
 	var n: Node = load("res://scenes/%s.tscn" % kv.scene).instantiate()
 	vp.add_child(n)
 	if kv.scene == "match" and kv.has("touch"):

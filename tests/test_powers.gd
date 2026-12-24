@@ -11,14 +11,14 @@ func duel(power: int, gap := 5.0, n := 2) -> MatchSim:
 
 func give(s: MatchSim, id: int, kind := Item.STONE) -> Item:
 	var it := s.spawn_item(kind, s.fighters[id].pos + s.fighters[id].forward() * 0.5)
-	s.step({id: inp(0, 0, true)}, DT)
+	act(s, id)
 	return it
 
 func use(s: MatchSim, id := 0) -> Array:
 	return s.step({id: inp(0, 0, false, false, true)}, DT)
 
 func toss(s: MatchSim, id := 0, secs := 1.5) -> Array:
-	var ev := s.step({id: inp(0, 0, true)}, DT)
+	var ev := act(s, id)
 	ev.append_array(run(s, secs))
 	return ev
 
@@ -29,7 +29,7 @@ func test_throw_powers_arm_then_cool_down_on_throw() -> void:
 		use(s)
 		check(s.fighters[0].armed, "armed %d" % p)
 		near(s.fighters[0].cool_t, 0.0)
-		s.step({0: inp(0, 0, true)}, DT)
+		act(s, 0)
 		check(not s.fighters[0].armed, "spent %d" % p)
 		near(s.fighters[0].cool_t, Powers.INFO[p].cd, 0.05)
 		use(s)
@@ -51,7 +51,7 @@ func test_power_throw_damage_and_recoil() -> void:
 	s.fighters[2].pos = Vector3(-7, 0, 1.5)
 	give(s, 0)
 	use(s)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	check(s.fighters[0].vel.x < -4.0, "thrower shoved back")
 	check(s.fighters[2].vel.z > 2.0, "neighbour shoved")
 	run(s, 1.0)
@@ -62,7 +62,7 @@ func test_split_makes_three_at_45_percent() -> void:
 	var s := duel(Powers.SPLIT)
 	give(s, 0, Item.BOX)
 	use(s)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	eq(s.items.size(), 3)
 	run(s, 2.0)
 	near(s.fighters[1].lp, 100.0 - 16.0 * 0.45, 0.01)
@@ -79,16 +79,16 @@ func test_split_copies_vanish_and_respect_the_cap() -> void:
 	s.fighters[0].cool_t = 0.0
 	s.fighters[0].pos = Vector3(-6, 0, 0)
 	s.items[0].pos = Vector3(-5.5, 0, 0)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	use(s)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	check(s.items.size() <= Tuning.MAX_ITEMS, "cap")
 
 func test_split_stays_armed_when_throwing_a_player() -> void:
 	var s := duel(Powers.SPLIT, 1.2)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	use(s)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	check(s.fighters[0].armed and s.fighters[1].thrown, "kept")
 
 func test_explosive_blows_up_on_player_and_on_ground() -> void:
@@ -128,21 +128,21 @@ func test_blink_moves_five_metres_but_never_past_the_edge() -> void:
 
 func test_iron_grip_reaches_further_and_holds_longer() -> void:
 	var s := duel(Powers.GRIP, 2.6)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	eq(s.fighters[0].held_fighter, 1)
 	run(s, 3.6)
 	eq(s.fighters[1].held_by, 0, "still held")
 	run(s, 0.6)
 	eq(s.fighters[1].held_by, -1, "free after 4 s")
 	var plain := duel(Powers.BLINK, 2.6)
-	plain.step({0: inp(0, 0, true)}, DT)
+	act(plain, 0)
 	eq(plain.fighters[0].held_fighter, -1)
 
 func test_magnet_catch_takes_the_throw_unharmed() -> void:
 	var s := duel(Powers.NONE, 5.0)
 	s.fighters[1].power = Powers.CATCH
 	var it := give(s, 0, Item.ROCKET)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	use(s, 1)
 	run(s, 0.6)
 	eq(s.fighters[1].held_item, it.id)
@@ -153,7 +153,7 @@ func test_shield_bounces_the_throw_back() -> void:
 	var s := duel(Powers.NONE, 4.0)
 	s.fighters[1].power = Powers.SHIELD
 	give(s, 0, Item.ROCKET)
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	use(s, 1)
 	run(s, 1.5)
 	near(s.fighters[1].lp, 100.0)
@@ -162,15 +162,15 @@ func test_shield_bounces_the_throw_back() -> void:
 func test_shield_blocks_grabs() -> void:
 	var s := duel(Powers.NONE, 1.2)
 	s.fighters[1].shield_t = 1.0
-	s.step({0: inp(0, 0, true)}, DT)
+	act(s, 0)
 	eq(s.fighters[0].held_fighter, -1)
 
 func test_quake_drops_grounded_players_only() -> void:
 	var s := duel(Powers.QUAKE, 3.0, 4)
-	s.fighters[2].pos = Vector3(-6, 1.2, 2)
-	s.fighters[2].grounded = false
 	s.fighters[3].pos = Vector3(3, 0, 0)
 	give(s, 1)
+	s.fighters[2].pos = Vector3(-7, 1.2, 1)
+	s.fighters[2].grounded = false
 	use(s)
 	check(s.fighters[1].stun_t > 0.5, "knocked down")
 	near(s.fighters[2].stun_t, 0.0, 0.001, "jumped over it")

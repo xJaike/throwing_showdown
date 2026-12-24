@@ -37,6 +37,17 @@ func explosion(p: Vector3, r: float) -> void:
 	ring(p, r * 1.25, Color(1, 1, 1, 0.8))
 	burst(p, Color("#ff8a2b"), 22, 11.0, 0.24)
 
+func bolt(p: Vector3) -> void:
+	var m: StandardMaterial3D = MeshKit.mat(Color(1.0, 0.95, 0.6, 0.95), 1.0, 4.0).duplicate()
+	var at := p
+	for i in 5:         # a jagged column of light
+		var to := p + Vector3(randf_range(-0.7, 0.7), (i + 1) * 3.2, randf_range(-0.7, 0.7))
+		var n := MeshKit.add(self, MeshKit.tube(0.14, 0.14, at.distance_to(to), 6), m, (at + to) * 0.5)
+		n.quaternion = Quaternion(Vector3.UP, (to - at).normalized())
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_live.append({"n": n, "t": 0.0, "life": 0.22, "kind": "fade", "m": m})
+		at = to
+
 func ring(p: Vector3, r: float, c: Color) -> void:
 	var t := TorusMesh.new()
 	t.inner_radius = 0.86
@@ -55,6 +66,9 @@ func _process(dt: float) -> void:
 			var k: float = clampf(e.t / e.life, 0.0, 1.0)
 			e.n.scale = Vector3.ONE * maxf(0.05, e.r * (1.0 - pow(1.0 - k, 3.0)))
 			e.m.albedo_color.a = 0.9 * (1.0 - k)
+	for e in _live:
+		if e.kind == "fade":
+			e.m.albedo_color.a = 1.0 - clampf(e.t / e.life, 0.0, 1.0)
 	for e in _live.filter(func(x): return x.t >= x.life):
 		e.n.queue_free()
 	_live = _live.filter(func(x): return x.t < x.life)

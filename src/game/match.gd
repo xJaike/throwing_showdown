@@ -24,14 +24,18 @@ var _wait := 0.0
 var _autopilot: Bot
 
 func _ready() -> void:
-	sim = MatchSim.create(Game.roster, Game.match_seed)
+	sim = MatchSim.create(Game.roster, Game.match_seed, Game.match_stage)
 	my_id = Game.my_id
+	if Game.has_meta("start_time"):          # screenshots of late-match moments
+		sim.time = Game.get_meta("start_time")
+		sim.countdown = 0.0
 	for f in sim.fighters:
 		if f.is_bot:
 			bots[f.id] = Bot.new(Game.match_seed + f.id * 7919)
 	add_child(arena_view)
 	arena_view.setup(sim.arena)
 	add_child(cam)
+	cam.bounds = sim.arena.full
 	add_child(fx)
 	for f in sim.fighters:
 		var v := FighterView.new()
@@ -48,7 +52,7 @@ func _ready() -> void:
 	hud.input = input
 	input.pause_pressed.connect(open_pause)
 	_sync_items()
-	cam.frame(_points(), 0.0, true)
+	_frame(0.0, true)
 	net = Game.net
 	_online = net != null
 	if net and not net.host:
@@ -106,8 +110,6 @@ func _client_tick(mine: Dictionary, dt: float) -> void:
 	replica.advance(sim, my_id)
 	if sim.countdown > 0.0:
 		mine = {}
-	elif mine.get("grab", false) and me.can_act():
-		fighter_views[my_id].swing()        # answer the press at once
 	net.send_input(predictor.step(me, mine, sim.arena, dt))
 	fighter_views[my_id].offset = predictor.error
 	sim._carry()
@@ -158,6 +160,23 @@ func _points() -> Array[Vector3]:
 			out.append(f.pos)
 	return out
 
+## Your surroundings while you play; the whole arena when you are out or it is over.
+func _frame(dt: float, snap := false) -> void:
+	var me := sim.fighter(my_id)
+	if me == null or me.out:
+		cam.far_limit = 62.0
+		cam.frame(_points(), dt, snap)
+		return
+	if not me.active():
+		return
+	cam.far_limit = 30.0
+	var near: Array[Vector3] = [me.pos]
+	for f in sim.fighters:
+		if f != me and f.active() and f.pos.distance_to(me.pos) < 8.0:
+			near.append(me.pos.lerp(f.pos, 0.8))
+	near.append(me.pos + Vector3(me.vel.x, 0, me.vel.z) * 0.4)
+	cam.frame(near, dt, snap)
+
 func _process(dt: float) -> void:
 	var a := Engine.get_physics_interpolation_fraction()
 	for v in fighter_views:
@@ -165,8 +184,8 @@ func _process(dt: float) -> void:
 	for id in item_views:
 		var it: Item = item_views[id].it
 		item_views[id].render(a, dt, sim.arena, fighter_views[it.holder] if it.holder >= 0 else null)
-	arena_view.render(sim.arena, dt)
-	cam.frame(_points(), dt)
+	arena_view.render(sim.arena, sim.time, dt)
+	_frame(dt)
 	var me := sim.fighter(my_id)
 	var holding := me != null and (me.held_item >= 0 or me.held_fighter >= 0)
 	if holding != input.holding:
@@ -185,7 +204,7 @@ func _on_event(e: Dictionary) -> void:
 	match e.e:
 		"go":
 			hud.say("THROW!", 0.9)
-		"throw", "grab_fighter", "pickup", "miss":
+		"throw":
 			fighter_views[e.id].swing()
 		"hit":
 			hud.hit(e.id)
@@ -198,6 +217,11 @@ func _on_event(e: Dictionary) -> void:
 			cam.shake(0.6)
 		"break":
 			fx.burst(e.p, Color("#c98a4b"), 16, 7.0, 0.22)
+		"burn":
+			fx.burst(e.p + Vector3(0, 0.3, 0), Color("#ff7a20"), 18, 7.0, 0.18)
+		"bolt":
+			fx.bolt(e.p)
+			cam.shake(0.3)
 		"land":
 			fx.burst(e.p, Color("#f2e3c4"), 4, 2.5, 0.12)
 		"escape":

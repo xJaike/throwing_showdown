@@ -1,11 +1,11 @@
 extends "res://tests/sim_case.gd"
 ## Computer players finish real matches without breaking the rules.
 
-func play(seed_value: int, n := 8) -> Dictionary:
+func play(seed_value: int, n := 8, stage := Stages.YARD) -> Dictionary:
 	var roster := []
 	for i in n:
 		roster.append({"name": Bot.NAMES[i], "is_bot": true, "power": (seed_value + i * 3) % Powers.COUNT})
-	var s := MatchSim.create(roster, seed_value)
+	var s := MatchSim.create(roster, seed_value, stage)
 	var bots := []
 	for i in n:
 		bots.append(Bot.new(seed_value * 100 + i))
@@ -32,8 +32,11 @@ func test_bot_match_ends_with_action() -> void:
 	check(r.over, "ends")
 	check(r.count.get("throw", 0) > 20 and r.count.get("hit", 0) > 15 and r.count.get("grab_fighter", 0) > 0, str(r))
 
-func test_slow_many_matches() -> void:
-	for k in 12:
-		var r := play(k + 10, 2 + k % 7)
-		check(r.get("over", false), "seed %d ends" % k)
-		print("    n=%d t=%.0fs winner=%s %s" % [2 + k % 7, r.time, r.winner, r.count])
+func test_slow_every_stage_plays_out() -> void:
+	for st in Stages.LIST.size():
+		for k in 2:
+			var r := play(k * 9 + st, 8 if k == 0 else 3, st)
+			check(r.get("over", false), "%s ends" % Stages.LIST[st].name)
+			var c: Dictionary = r.count
+			print("    %-13s n=%d %3.0fs hits=%d falls=%d grabs=%d burns=%d bolts=%d" % [Stages.LIST[st].name, 8 if k == 0 else 3, r.time,
+				c.get("hit", 0), c.get("fall", 0), c.get("grab_fighter", 0), c.get("burn", 0), c.get("bolt", 0)])

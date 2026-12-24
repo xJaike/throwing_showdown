@@ -13,7 +13,7 @@ func _initialize() -> void:
 		for i in 8:
 			roster.append({"name": str(i), "is_bot": true, "power": (k + i * 3) % Powers.COUNT})
 			bots.append(Bot.new(k * 100 + i))
-		var s := MatchSim.create(roster, k + 900)
+		var s := MatchSim.create(roster, k + 900, k % Stages.LIST.size())
 		for t in 18000:
 			var inputs := {}
 			for f in s.fighters:

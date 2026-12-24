@@ -3,7 +3,7 @@
 Local multiplayer brawler for up to 8 players: grab rocks, rockets, bombs or each other, and throw.
 Built with Godot 4.7.2 (`~/Tools/godot/godot`).
 
-**Status:** solo and Wi-Fi play work, with 10 powers. Sound, polish and phone builds come next.
+**Status:** solo and Wi-Fi play work, with 10 powers, 7 stages and custom characters. Sound, polish and phone builds come next.
 Design: [`docs/superpowers/specs/2026-12-24-throwing-showdown-design.md`](docs/superpowers/specs/2026-12-24-throwing-showdown-design.md)
 
 ```bash
@@ -16,6 +16,11 @@ tools/check.sh                 # every test, in parallel
 | Controller | Left stick / D-pad | X | A | B or RT | Start |
 | Keyboard | WASD / arrows | J | Space | K | Esc |
 | Touch | Left half of the screen | Big button | JUMP | Coloured button | Top corner |
+
+## Stages
+
+Maps are drawn as text in `src/core/stages.gd`, one character per 2 m tile: holes, blocks, lava, ice, spikes and
+conveyor belts. To add a stage, add a map there and a colour theme in `src/game/arena_view.gd`.
 
 ## Playing over Wi-Fi
 

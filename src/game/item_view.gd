@@ -60,7 +60,7 @@ func tick() -> void:
 func render(alpha: float, dt: float, arena: Arena, holder: FighterView) -> void:
 	_t += dt
 	if it.state == Item.HELD and holder:
-		position = holder.position + Vector3(0, Tuning.CARRY_Y + it.radius(), 0)
+		position = holder.position + holder.f.carry_point(Tuning.CARRY_Y + it.radius()) - holder.f.pos
 		rotation.y = holder.rotation.y
 	else:
 		position = _prev.lerp(_now, alpha)

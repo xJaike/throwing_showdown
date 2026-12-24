@@ -113,6 +113,15 @@ func _bar(r: Rect2, f: Fighter, a := 1.0) -> void:
 	var c := Color("#5fd36a") if f.lp > 60 else (Color("#ffc928") if f.lp > 30 else Color("#ff4b3e"))
 	draw_rect(Rect2(r.position, Vector2(r.size.x * f.lp / max_lp, r.size.y)), Color(c, a))
 
+## Points toward a fighter who is off screen.
+func _arrow(p: Vector2, area: Rect2, c: Color, u: float) -> void:
+	var at := p.clamp(area.position, area.end)
+	var d := (p - at).normalized() if p != at else Vector2.UP
+	var s := Vector2(-d.y, d.x)
+	var tip := at + d * 20.0 * u
+	draw_circle(at, 20.0 * u, Color(0.05, 0.09, 0.18, 0.55))
+	draw_colored_polygon(PackedVector2Array([tip, at - d * 10.0 * u + s * 14.0 * u, at - d * 10.0 * u - s * 14.0 * u]), c)
+
 func _overheads(u: float, small: Font) -> void:
 	for v in views:
 		var f: Fighter = v.f
@@ -122,5 +131,9 @@ func _overheads(u: float, small: Font) -> void:
 		if cam.is_position_behind(at):
 			continue
 		var p := cam.unproject_position(at) * size / cam.get_viewport().get_visible_rect().size
+		var area := Rect2(Vector2(46, 150) * u, size - Vector2(92, 196) * u)
+		if f.id != my_id and not Rect2(Vector2(0, 90 * u), size - Vector2(0, 90 * u)).has_point(p):
+			_arrow(p, area, UiKit.player_color(f.color), u)
+			continue
 		_text(small, p, "YOU" if f.id == my_id else f.name, int(19 * u), UiKit.player_color(f.color).lightened(0.45), 1, 6)
 		_bar(Rect2(p + Vector2(-34, 6) * u, Vector2(68, 8) * u), f)

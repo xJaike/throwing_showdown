@@ -3,7 +3,7 @@ extends Screen
 
 func build() -> void:
 	for i in 5:
-		pose(Vector3(-0.2 + (i % 3) * 1.6, 0, 3.4 - (i / 3) * 1.8), i, PI * 0.5 + 0.15)
+		pose(Vector3(-0.2 + (i % 3) * 1.6, 0, 3.4 - (i / 3) * 1.8), Game.color if i == 0 else (Game.color + i) % 8, PI * 0.5 + 0.15, Game.look if i == 0 else [[1, 0, 0, 0], [3, 2, 3, 2], [8, 6, 1, 5], [9, 1, 0, 3], [2, 4, 4, 0]][i])
 	var back := ColorRect.new()
 	back.color = Color(UiKit.BG, 0.9)
 	ui.add_child(back)
@@ -26,6 +26,9 @@ func build() -> void:
 	box.add_child(solo)
 	box.add_child(UiKit.button("Host a game", _host, 34, 360))
 	box.add_child(UiKit.button("Join a game", func(): Game.goto("res://scenes/join.tscn"), 34, 360))
+	box.add_child(UiKit.button("Your character", func():
+		Game.wardrobe_from = "res://scenes/menu.tscn"
+		Game.goto("res://scenes/wardrobe.tscn"), 34, 360))
 	if not OS.has_feature("mobile"):
 		box.add_child(UiKit.button("Quit", func(): get_tree().quit(), 28, 360))
 	solo.grab_focus()
