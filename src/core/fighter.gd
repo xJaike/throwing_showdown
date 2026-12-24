@@ -61,7 +61,13 @@ func act_progress() -> float:
 func lifted() -> float:
 	return smoothstep(0.0, 1.0, act_progress()) if act == LIFT else 1.0
 
+## How far the body leans back while winding up a throw (radians).
+func lean() -> float:
+	return 0.42 * act_progress() if act == WINDUP else 0.0
+
 func carry_point(height: float) -> Vector3:
+	if act == WINDUP:
+		return pos - forward() * sin(lean()) * height + Vector3(0, cos(lean()) * height, 0)
 	var k := lifted()
 	return pos + forward() * 0.75 * (1.0 - k) + Vector3(0, lerpf(0.25, height, k), 0)
 

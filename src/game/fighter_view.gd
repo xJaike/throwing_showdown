@@ -213,7 +213,7 @@ func render(alpha: float, dt: float, arena: Arena) -> void:
 		elif f.act == Fighter.LIFT:         # heave from the floor to overhead
 			hand = Vector3(lerpf(0.8, 0.02, f.lifted()), lerpf(0.35, 1.72, f.lifted()), side * 0.38)
 		elif f.act == Fighter.WINDUP:       # lean back with the load
-			hand = Vector3(lerpf(0.02, -0.35, p), 1.7, side * 0.36)
+			hand = Vector3(0.02, 1.72, side * 0.38)
 		elif f.act == Fighter.MISS:         # stumble with empty hands
 			hand = Vector3(0.6 - p * 0.4, 0.5 + p * 0.3, side * (0.25 + p * 0.25))
 		elif carrying:
@@ -232,7 +232,7 @@ func render(alpha: float, dt: float, arena: Arena) -> void:
 			tilt.z = lerpf(-0.55, 0.12, f.lifted())
 			squat = 0.18 * (1.0 - f.lifted())
 		Fighter.WINDUP:
-			tilt.z = 0.42 * p
+			tilt.z = f.lean()
 			squat = 0.08 * p
 		Fighter.MISS:
 			tilt.z = -0.45 * (1.0 - p)
@@ -253,7 +253,7 @@ func render(alpha: float, dt: float, arena: Arena) -> void:
 		body.position.y = 0.2
 	for i in 3:
 		stars[i].visible = f.stun_t > 0.0 and f.held_by < 0
-		stars[i].position = Vector3(cos(_t * 7.0 + i * TAU / 3) * 0.45, 1.35, sin(_t * 7.0 + i * TAU / 3) * 0.45)
+		stars[i].position = Vector3(-1.25 + cos(_t * 7.0 + i * TAU / 3) * 0.45, 0.95, sin(_t * 7.0 + i * TAU / 3) * 0.45)
 	if f.thrown:
 		body.rotation = tilt
 	else:
