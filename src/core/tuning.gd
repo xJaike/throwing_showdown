@@ -18,6 +18,7 @@ const FALL_Y := -8.0
 const RESPAWN_TIME := 1.0
 const RESPAWN_HEIGHT := 5.0
 const PROTECT_TIME := 2.0
+const MERCY_TIME := 1.0         # no further damage right after a hit
 const CREDIT_TIME := 5.0        # a fall counts for whoever hit you this recently
 
 # grabbing
@@ -42,7 +43,7 @@ const ASSIST_TURN := deg_to_rad(10.0)
 # objects: indexed by Item kind (stone, box, barrel, rocket, bomb)
 const ITEM_RADIUS := [0.28, 0.45, 0.5, 0.3, 0.36]
 const ITEM_DAMAGE := [10.0, 16.0, 22.0, 25.0, 5.0]
-const ITEM_KNOCK := [5.0, 7.5, 12.0, 9.0, 4.0]
+const ITEM_KNOCK := [3.5, 5.5, 9.0, 6.5, 3.0]
 const ITEM_SPEED := [20.0, 15.0, 12.0, 17.0, 12.0]
 const ITEM_UP := [3.6, 3.6, 3.0, 0.0, 4.5]
 const ITEM_CARRY := [1.0, 0.85, 0.65, 0.9, 0.95]

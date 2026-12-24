@@ -208,6 +208,7 @@ func _throw(f: Fighter) -> void:
 		_release(f)
 		t.thrown = true
 		t.thrown_by = f.id
+		t.mercy_t = 0.0
 		t.pos = f.pos + Vector3(0, 1.0, 0) + dir * 0.6
 		t.vel = dir * Tuning.THROW_FIGHTER_SPEED + Vector3(0, Tuning.THROW_FIGHTER_UP, 0)
 		_credit(t, f.id)
@@ -272,7 +273,7 @@ func _step_thrown(f: Fighter, touched: String) -> void:
 			continue
 		if Vector2(o.pos.x - f.pos.x, o.pos.z - f.pos.z).length() < Tuning.RADIUS * 2.2 and absf(o.pos.y - f.pos.y) < Tuning.HEIGHT:
 			var push := Vector3(f.vel.x, 0, f.vel.z).normalized()
-			damage(o, Tuning.THROWN_DAMAGE, f.thrown_by, push * 7.0)
+			damage(o, Tuning.THROWN_DAMAGE, f.thrown_by, push * 5.5)
 			f.vel = -push * 2.0 + Vector3(0, 2, 0)
 			_thrown_impact(f)
 			return
@@ -321,8 +322,9 @@ func _credit(f: Fighter, by: int) -> void:
 
 ## All harm except falling goes through here.
 func damage(f: Fighter, amount: float, by: int, knock := Vector3.ZERO) -> bool:
-	if over or not f.active() or f.protect_t > 0.0:
+	if over or not f.active() or f.protect_t > 0.0 or f.mercy_t > 0.0:
 		return false
+	f.mercy_t = Tuning.MERCY_TIME
 	_credit(f, by)
 	f.lp = maxf(0.0, f.lp - amount)
 	emit("hit", {"id": f.id, "by": by, "dmg": amount, "p": f.pos + Vector3(0, 1, 0)})
@@ -383,7 +385,7 @@ func _carry() -> void:
 # ------------------------------------------------------------------ objects
 
 func _stock_target() -> int:
-	return mini(Tuning.MAX_ITEMS, 8 + fighters.size() * 2)
+	return mini(Tuning.MAX_ITEMS, 6 + fighters.size())
 
 func _random_kind() -> int:
 	var total := 0
@@ -531,4 +533,4 @@ func blast(p: Vector3, reach: float, amount: float, by: int, skip := -1) -> void
 			continue
 		var share := clampf(1.15 - edge / reach, 0.2, 1.0)
 		var dir := Vector3(d.x, 0, d.z).normalized()
-		damage(f, amount * share, by, dir * 10.0 * share + Vector3(0, 5, 0))
+		damage(f, amount * share, by, dir * 7.5 * share + Vector3(0, 4.5, 0))

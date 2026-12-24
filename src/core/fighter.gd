@@ -23,6 +23,7 @@ var thrown_by := -1
 var stun_t := 0.0           # knocked down: no control
 var protect_t := 0.0
 var nograb_t := 0.0
+var mercy_t := 0.0          # just hit: cannot be damaged again yet
 var respawn_t := 0.0        # > 0: waiting off the field
 var carry_mul := 1.0
 var last_hit_by := -1
@@ -45,6 +46,7 @@ func tick_timers(dt: float) -> void:
 	stun_t = maxf(0.0, stun_t - dt)
 	protect_t = maxf(0.0, protect_t - dt)
 	nograb_t = maxf(0.0, nograb_t - dt)
+	mercy_t = maxf(0.0, mercy_t - dt)
 	last_hit_t = maxf(0.0, last_hit_t - dt)
 
 ## Walks, jumps, falls and collides. Returns "land" or "wall" when a flying body touches.
@@ -61,7 +63,7 @@ func move(input: Dictionary, arena: Arena, dt: float) -> String:
 			vel.y = Tuning.JUMP_SPEED * (0.8 if carry_mul < 0.99 else 1.0)
 			grounded = false
 	elif grounded:
-		flat = flat.move_toward(Vector2.ZERO, 18.0 * dt)
+		flat = flat.move_toward(Vector2.ZERO, 26.0 * dt)
 	vel.x = flat.x
 	vel.z = flat.y
 	vel.y -= Tuning.GRAVITY * dt

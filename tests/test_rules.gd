@@ -106,7 +106,7 @@ func test_eight_players_start_apart_on_the_floor() -> void:
 		check(s.arena.has_floor(a.pos.x, a.pos.z) and s.arena.floor_y(a.pos.x, a.pos.z, 9.0) == 0.0, "on open floor")
 		for b in s.fighters:
 			check(a == b or a.pos.distance_to(b.pos) > 2.5, "apart")
-	check(s.items.size() >= 10 and s.items.size() <= Tuning.MAX_ITEMS, "objects ready")
+	check(s.items.size() >= 8 and s.items.size() <= Tuning.MAX_ITEMS, "objects ready")
 
 func test_sudden_death_crumbles_and_always_ends() -> void:
 	var s := make()

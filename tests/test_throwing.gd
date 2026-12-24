@@ -185,6 +185,15 @@ func test_fall_after_hit_credits_the_attacker() -> void:
 	run(s, 2.0)
 	eq(s.fighters[0].kos, 1)
 
+func test_brief_mercy_after_a_hit() -> void:
+	var s := make()
+	s.damage(s.fighters[0], 10.0, 1)
+	s.damage(s.fighters[0], 10.0, 1)
+	near(s.fighters[0].lp, 90.0)
+	run(s, Tuning.MERCY_TIME + 0.05)
+	s.damage(s.fighters[0], 10.0, 1)
+	near(s.fighters[0].lp, 80.0)
+
 func test_aim_assist_is_slight() -> void:
 	for row in [[0.8, true], [4.0, false]]:
 		var s := duel(6.0)
@@ -200,7 +209,7 @@ func test_objects_respawn_up_to_the_cap() -> void:
 		if s.items.size() > Tuning.MAX_ITEMS:
 			check(false, "too many")
 			break
-	check(s.items.size() >= 10, "stocked")
+	check(s.items.size() >= 6, "stocked")
 
 func test_objects_leaving_the_arena_disappear() -> void:
 	var s := make()
