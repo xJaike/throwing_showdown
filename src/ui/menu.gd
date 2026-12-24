@@ -29,8 +29,12 @@ func build() -> void:
 	box.add_child(UiKit.button("Your character", func():
 		Game.wardrobe_from = "res://scenes/menu.tscn"
 		Game.goto("res://scenes/wardrobe.tscn"), 34, 360))
+	var row := hbox(box)
+	row.add_child(UiKit.button("Settings", func(): Game.goto("res://scenes/settings.tscn"), 28, 280))
+	for b in row.get_children():
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("mobile"):
-		box.add_child(UiKit.button("Quit", func(): get_tree().quit(), 28, 360))
+		row.add_child(UiKit.button("Quit", func(): get_tree().quit(), 28, 280))
 	solo.grab_focus()
 
 func _host() -> void:

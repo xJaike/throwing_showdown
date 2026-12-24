@@ -92,6 +92,9 @@ static func button(text: String, cb: Callable, size: int = 32, min_w: float = 0.
 	b.add_theme_font_size_override("font_size", size)
 	b.custom_minimum_size = Vector2(min_w, 76)
 	b.pressed.connect(func():
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree.root.has_node("Sfx"):       # absent in rule tests
+			tree.root.get_node("Sfx").play("ui", -8.0, 0.0)
 		cb.call())
 	return b
 

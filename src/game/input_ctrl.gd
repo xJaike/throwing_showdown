@@ -19,6 +19,8 @@ var holding := false            # changes the main button's label
 var power := -1
 var cool := 0.0
 var armed := false
+var mirrored := false           # stick on the right, buttons on the left
+var button_scale := 1.0
 var _edges := {}
 var _held_keys := {}
 var _pad_stick := Vector2.ZERO
@@ -34,6 +36,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	if DisplayServer.is_touchscreen_available() and OS.has_feature("mobile"):
 		mode = "touch"
+	add_to_group("touch")
 	resized.connect(layout)
 	Input.joy_connection_changed.connect(func(_d, on):
 		if not on:
@@ -44,13 +47,20 @@ func _ready() -> void:
 func unit() -> float:
 	return minf(size.x / 1600.0, size.y / 900.0)
 
+func use_settings(s: Dictionary) -> void:
+	mirrored = s.swap == 1
+	button_scale = Prefs.BUTTON_SCALE[s.buttons]
+	layout()
+
 func layout() -> void:
 	var u := unit()
-	var corner := size - Vector2(190, 190) * u
+	var b := u * button_scale
+	var side := -1.0 if mirrored else 1.0
+	var corner := Vector2(190.0 * b if mirrored else size.x - 190.0 * b, size.y - 190.0 * b)
 	buttons = {
-		"grab": {"c": corner, "r": 112.0 * u},
-		"jump": {"c": corner + Vector2(-225, 65) * u, "r": 78.0 * u},
-		"power": {"c": corner + Vector2(-40, -225) * u, "r": 78.0 * u},
+		"grab": {"c": corner, "r": 112.0 * b},
+		"jump": {"c": corner + Vector2(-225 * side, 65) * b, "r": 78.0 * b},
+		"power": {"c": corner + Vector2(-40 * side, -225) * b, "r": 78.0 * b},
 		"pause": {"c": Vector2(size.x - 62.0 * u, 62.0 * u), "r": 38.0 * u},
 	}
 	queue_redraw()
@@ -138,7 +148,7 @@ func _touch_down(index: int, p: Vector2) -> void:
 	elif best != "":
 		_button_touch[index] = best
 		_edges[best] = true
-	elif p.x < size.x * 0.5 and _stick_touch < 0:
+	elif (p.x < size.x * 0.5) != mirrored and _stick_touch < 0:
 		_stick_touch = index
 		_stick_origin = p
 		_stick = Vector2.ZERO
@@ -217,7 +227,7 @@ func _draw() -> void:
 		draw_arc(_stick_origin, 100.0 * u, 0, TAU, 48, Color(1, 1, 1, 0.5), 4.0 * u, true)
 		draw_circle(_stick_origin + _stick * 100.0 * u, 46.0 * u, Color(1, 1, 1, 0.55))
 	else:
-		var c := Vector2(230.0 * u, size.y - 220.0 * u)
+		var c := Vector2(size.x - 230.0 * u if mirrored else 230.0 * u, size.y - 220.0 * u)
 		draw_circle(c, 100.0 * u, Color(0.05, 0.09, 0.18, 0.28))
 		draw_arc(c, 100.0 * u, 0, TAU, 48, Color(1, 1, 1, 0.45), 4.0 * u, true)
 		draw_circle(c, 40.0 * u, Color(1, 1, 1, 0.35))

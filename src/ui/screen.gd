@@ -22,6 +22,8 @@ func _ready() -> void:
 	layer.add_child(ui)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	build()
+	Game.apply_settings()
+	Sfx.music("menu")
 
 ## Override these two.
 func build() -> void:

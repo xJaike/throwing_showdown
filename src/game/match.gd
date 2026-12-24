@@ -22,6 +22,9 @@ var predictor: Predictor
 var _late: Array = []           # [tick, event] waiting for the delayed view to catch up
 var _wait := 0.0
 var _autopilot: Bot
+var _acts: Array = []           # each fighter's last action, to hear new ones start
+var _count := 0
+var _spikes := {}               # spike kind -> last state
 
 func _ready() -> void:
 	sim = MatchSim.create(Game.roster, Game.match_seed, Game.match_stage)
@@ -51,6 +54,11 @@ func _ready() -> void:
 	hud.views = fighter_views
 	hud.input = input
 	input.pause_pressed.connect(open_pause)
+	_acts.resize(sim.fighters.size())
+	_acts.fill(Fighter.IDLE)
+	cam.shake_scale = Prefs.SHAKE_SCALE[Game.settings.shake]
+	Game.apply_settings()
+	Sfx.music("battle")
 	_sync_items()
 	_frame(0.0, true)
 	net = Game.net
@@ -76,6 +84,7 @@ func _physics_process(_dt: float) -> void:
 		_client_tick(mine, dt)
 	else:
 		_host_tick(mine, dt)
+	_listen()
 	for v in fighter_views:
 		v.tick()
 	_sync_items()
@@ -85,6 +94,39 @@ func _physics_process(_dt: float) -> void:
 		_over_t -= dt
 		if _over_t <= 0.0:
 			_show_results()
+
+func _ear() -> Vector3:
+	var me := sim.fighters[my_id]
+	return cam._target if me.out else me.pos
+
+func _hear(sound: String, p: Vector3, db := 0.0) -> void:
+	Sfx.play(sound, db + Sounds.falloff(p.distance_to(_ear())))
+
+## Sounds that follow from the state rather than from an event.
+func _listen() -> void:
+	for f in sim.fighters:
+		if f.act != _acts[f.id]:
+			_acts[f.id] = f.act
+			if f.act == Fighter.REACH or f.act == Fighter.WINDUP:
+				_hear("reach" if f.act == Fighter.REACH else "windup", f.pos, -8.0)
+	var n := ceili(sim.countdown)
+	if n != _count:
+		_count = n
+		if n > 0 and n <= 3:
+			Sfx.play("count", -4.0, 0.0)
+	for k in arena_view.spike_spots:
+		var st := Arena.spike_state(k, sim.time)
+		if st == 2 and _spikes.get(k, 0) != 2:
+			var near := INF
+			for p in arena_view.spike_spots[k]:
+				near = minf(near, p.distance_to(_ear()))
+			Sfx.play("spikes", -6.0 + Sounds.falloff(near))
+		_spikes[k] = st
+
+func _event_place(e: Dictionary) -> Vector3:
+	if e.has("p"):
+		return e.p
+	return sim.fighters[e.id].pos if e.has("id") else _ear()
 
 func _host_tick(mine: Dictionary, dt: float) -> void:
 	if net and not net.everyone_loaded() and _wait < 6.0:
@@ -201,11 +243,22 @@ func _color(id: int) -> Color:
 	return UiKit.player_color(sim.fighters[id].color)
 
 func _on_event(e: Dictionary) -> void:
+	if Sounds.EVENTS.has(e.e):
+		var s: Array = Sounds.EVENTS[e.e]
+		if e.e in Sounds.GLOBAL:
+			Sfx.play(s[0], s[1], 0.0)
+		else:
+			_hear(s[0], _event_place(e), s[1])
 	match e.e:
 		"go":
 			hud.say("THROW!", 0.9)
 		"throw":
 			fighter_views[e.id].swing()
+			if e.id == my_id:
+				Game.vibrate(25, 0.3)
+		"pickup", "grab_fighter":
+			if e.id == my_id:
+				Game.vibrate(20, 0.25)
 		"hit":
 			hud.hit(e.id)
 			fx.burst(e.p, _color(e.id), 10 + int(e.dmg * 0.5))
@@ -256,6 +309,7 @@ func _on_event(e: Dictionary) -> void:
 				hud.feed("%s is out" % _name(e.id), _color(e.id).lightened(0.35))
 		"warn_ring":
 			hud.say("SUDDEN DEATH!" if e.n == 0 else "FLOOR FALLING!", 1.6)
+			Sfx.hurry()
 		"ring":
 			cam.shake(0.8)
 		"over":
@@ -295,10 +349,18 @@ func open_pause() -> void:
 	var box := _panel("MENU")
 	var b := UiKit.button("Keep playing", close_overlay, 32, 420)
 	box.add_child(b)
+	box.add_child(UiKit.button("Settings", _open_settings, 32, 420))
 	box.add_child(UiKit.button("Leave match", _leave, 32, 420))
 	b.grab_focus()
 
+func _open_settings() -> void:
+	var box := _panel("")
+	var holder := box.get_parent().get_parent()
+	box.get_parent().queue_free()
+	holder.add_child(SettingsPanel.make(close_overlay))
+
 func close_overlay() -> void:
+	cam.shake_scale = Prefs.SHAKE_SCALE[Game.settings.shake]
 	if _overlay:
 		_overlay.queue_free()
 		_overlay = null

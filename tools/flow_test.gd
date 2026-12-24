@@ -40,6 +40,15 @@ func _initialize() -> void:
 	_check(m.sim.time > t, "match keeps running behind the menu")
 	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _pad(JOY_BUTTON_A)
+	var before: int = game.settings.music
+	await _pad(JOY_BUTTON_A)                    # first "<" has focus: music down
+	_check(game.settings.music == before - 1, "settings change during a match")
+	await _pad(JOY_BUTTON_B)
+	_check(m._overlay == null, "B closes settings")
+	await _pad(JOY_BUTTON_START)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)
 	await _until(func(): return current_scene and current_scene.name == "Menu")
 	_check(current_scene.name == "Menu", "controller can leave")
 	print("flow: %d failed" % bad)

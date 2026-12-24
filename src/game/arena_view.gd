@@ -14,9 +14,11 @@ const THEMES := [
 
 var rings: Array[Node3D] = []
 var _spikes: Array = []         # [node, kind]
+var spike_spots := {}           # kind -> tile centres, for sound
 var _belts: Array = []          # [node, direction]
 var _marks: Array[MeshInstance3D] = []
 var _lava: StandardMaterial3D
+var _sun: DirectionalLight3D
 var _t := 0.0
 
 func setup(arena: Arena) -> void:
@@ -80,6 +82,7 @@ func _ring(n: Node3D, spots: Dictionary, th: Dictionary, r: int) -> void:
 				for o in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5)]:
 					_multi(up, at, MeshKit.tube(0.0, 0.18, 0.95, 8), MeshKit.mat(Color("#e4e9f0"), 0.3), Vector3(o.x, -0.48, o.y))
 				_spikes.append([up, k])
+				spike_spots[k] = spike_spots.get(k, []) + at
 			_:
 				_multi(n, at, flat, MeshKit.mat(Color("#3a4150")), Vector3(0, -0.25, 0))
 				var arrows := Node3D.new()
@@ -90,6 +93,9 @@ func _ring(n: Node3D, spots: Dictionary, th: Dictionary, r: int) -> void:
 				var turn := Basis(Vector3.UP, -d.angle() - PI / 2) * Basis(Vector3.RIGHT, -PI / 2)
 				_multi(arrows, at, wedge, MeshKit.mat(Color("#ffc928"), 0.8, 0.3), Vector3(0, 0.012, 0), 0.0, turn)
 				_belts.append([arrows, d])
+
+func set_shadow(on: bool) -> void:
+	_sun.shadow_enabled = on
 
 func _own(c: Color) -> StandardMaterial3D:
 	return MeshKit.mat(c).duplicate()
@@ -132,6 +138,8 @@ func _sky(th: Dictionary, arena: Arena) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 55.0
 	add_child(sun)
+	_sun = sun
+	add_to_group("sun")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	var puff := MeshKit.mat(Color(th.puff), 1.0, 0.1)

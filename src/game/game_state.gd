@@ -11,7 +11,7 @@ var look: Array = [0, 0, 0, 0]
 var stage := 0                  # chosen in the lobby; Stages.RANDOM picks one per match
 var match_stage := 0            # the one being played
 var wardrobe_from := "res://scenes/menu.tscn"
-var settings := {"vibrate": true}
+var settings := Prefs.clean({"fps": 2} if OS.has_feature("mobile") else {})
 var net: NetSession = null      # null when playing solo
 var message := ""               # shown once on the title screen
 var roster: Array = [{"name": "Player"}, {"name": "Biscuit", "is_bot": true}]
@@ -32,7 +32,29 @@ func _ready() -> void:
 		look = Look.clean(cfg.get_value("player", "look", look))
 		stage = Stages.clean(int(cfg.get_value("match", "stage", 0)))
 		bots = clampi(int(cfg.get_value("match", "bots", bots)), 0, Tuning.MAX_PLAYERS - 1)
-		settings.vibrate = bool(cfg.get_value("settings", "vibrate", true))
+		var saved := settings.duplicate()
+		for r in Prefs.ROWS:
+			saved[r[0]] = cfg.get_value("settings", r[0], settings[r[0]])
+		settings = Prefs.clean(saved)
+	apply_settings()
+
+## The fastest the screen can go.
+func screen_hz() -> int:
+	return maxi(AndroidFps.max_hz(), int(round(DisplayServer.screen_get_refresh_rate())))
+
+## Applies everything that isn't read on the spot. Scenes call it once they are built.
+func apply_settings() -> void:
+	var fps: int = Prefs.FPS[settings.fps]
+	Engine.max_fps = fps
+	AndroidFps.request(fps if fps > 0 else screen_hz())
+	var q: int = settings.quality
+	var vp := get_viewport()
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	vp.scaling_3d_scale = [0.7, 1.0, 1.0][q]
+	get_tree().call_group("sun", "set_shadow", q > 0)
+	get_tree().call_group("touch", "use_settings", settings)
+	if has_node("/root/Sfx") and get_node("/root/Sfx").is_node_ready():
+		get_node("/root/Sfx").set_volumes(settings.music, settings.sfx)
 
 ## Godot's default menu actions have no controller buttons for accept and cancel.
 func _bind_pad(action: String, button: JoyButton) -> void:
@@ -51,7 +73,8 @@ func save() -> void:
 	cfg.set_value("player", "look", look)
 	cfg.set_value("match", "stage", stage)
 	cfg.set_value("match", "bots", bots)
-	cfg.set_value("settings", "vibrate", settings.vibrate)
+	for k in settings:
+		cfg.set_value("settings", k, settings[k])
 	cfg.save(SAVE_PATH)
 
 func profile(ready := false) -> Dictionary:

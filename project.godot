@@ -4,17 +4,19 @@ config_version=5
 [application]
 
 config/name="Throwing Showdown"
-config/version="0.1.0"
+config/version="0.2.0"
 config/description="Local multiplayer throwing brawler"
 run/main_scene="res://scenes/menu.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "Mobile")
+config/icon="res://icon.png"
 boot_splash/bg_color=Color(0.09, 0.13, 0.22, 1)
 boot_splash/show_image=false
 
 [autoload]
 
 Game="*res://src/game/game_state.gd"
+Sfx="*res://src/game/sfx.gd"
 
 [display]
 
@@ -36,6 +38,7 @@ pointing/emulate_touch_from_mouse=false
 
 common/physics_ticks_per_second=60
 common/max_physics_steps_per_frame=4
+common/physics_jitter_fix=0.0
 
 [rendering]
 
