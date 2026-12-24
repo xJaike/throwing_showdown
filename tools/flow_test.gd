@@ -1,0 +1,76 @@
+extends SceneTree
+## Drives the real scenes with real input events: menu, match, pause, leave.
+
+var bad := 0
+
+func _initialize() -> void:
+	await process_frame
+	var game: Node = root.get_node("Game")
+	game.bots = 2
+	change_scene_to_file("res://scenes/menu.tscn")
+	await _frames(5)
+	await _key(KEY_ENTER)                       # PLAY has focus
+	await _until(func(): return current_scene and current_scene.get("sim") != null)
+	var m = current_scene
+	_check(m.sim.fighters.size() == 3, "you and 2 bots")
+	Engine.physics_ticks_per_second = 240
+	await _until(func(): return m.sim.countdown <= 0.0)
+	Engine.physics_ticks_per_second = 60
+	var me = m.sim.fighters[0]
+	var x: float = me.pos.x
+	_send_key(KEY_A, true)
+	await _frames(20)
+	_send_key(KEY_A, false)
+	_check(me.pos.x < x - 0.3 or me.stun_t > 0.0 or me.held_by >= 0, "keyboard moves you")
+	await _pad(JOY_BUTTON_START)
+	_check(m._overlay != null, "Start opens the menu")
+	await _pad(JOY_BUTTON_B)
+	_check(m._overlay == null and m.input.enabled, "B closes it")
+	var t: float = m.sim.time
+	await _key(KEY_ESCAPE)
+	_check(m._overlay != null, "Esc opens the menu")
+	await _frames(20)
+	_check(m.sim.time > t, "match keeps running behind the menu")
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)
+	await _until(func(): return current_scene and current_scene.name == "Menu")
+	_check(current_scene.name == "Menu", "controller can leave")
+	print("flow: %d failed" % bad)
+	quit(bad)
+
+func _check(ok: bool, what: String) -> void:
+	print("  %s %s" % ["ok  " if ok else "FAIL", what])
+	bad += 0 if ok else 1
+
+func _frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+	await process_frame
+
+func _until(f: Callable) -> void:
+	for i in 600:
+		if f.call():
+			return
+		await physics_frame
+	_check(false, "timed out waiting")
+
+func _send_key(k: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = k
+	e.physical_keycode = k
+	e.pressed = down
+	Input.parse_input_event(e)
+
+func _key(k: Key) -> void:
+	_send_key(k, true)
+	await _frames(3)
+	_send_key(k, false)
+	await _frames(3)
+
+func _pad(b: JoyButton) -> void:
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		e.pressed = down
+		Input.parse_input_event(e)
+		await _frames(3)

@@ -21,7 +21,7 @@ func think(sim: MatchSim, f: Fighter, dt: float) -> Dictionary:
 	if not f.active() or sim.countdown > 0.0 or sim.over:
 		return out
 	if f.held_by >= 0:
-		out.jump = rng.randf() < (2.0 + 4.0 * skill) * dt
+		out.jump = rng.randf() < (3.0 + 5.0 * skill) * dt
 		return out
 	_grab_cd -= dt
 	_think_t -= dt
@@ -82,7 +82,7 @@ func _decide(sim: MatchSim, f: Fighter, enemy: Fighter) -> void:
 			goal = _flat(it.pos - f.pos)
 	if enemy and enemy.protect_t <= 0.0 and enemy.nograb_t <= 0.0:
 		var e := _flat(enemy.pos - f.pos)
-		if e.length() < best * 0.8:
+		if e.length() < best * 0.5:
 			goal = e
 	_move = goal.normalized() if goal.length() > 0.2 else _wander
 
@@ -121,7 +121,7 @@ func _act(sim: MatchSim, f: Fighter, enemy: Fighter, out: Dictionary, dt: float)
 		var dir := _edge_dir(sim, f)
 		var h := sim.arena.half()
 		var edge := minf(h.x - absf(f.pos.x), h.y - absf(f.pos.z))
-		if edge < 4.0 or sim.fighter(f.held_fighter).escape < 0.25:
+		if edge < 3.0 or sim.fighter(f.held_fighter).escape < 0.25:
 			out.x = dir.x
 			out.z = dir.y
 			_press(out)
@@ -146,7 +146,7 @@ func _act(sim: MatchSim, f: Fighter, enemy: Fighter, out: Dictionary, dt: float)
 		return
 	_aim_wait = 0.0
 	if enemy and enemy.protect_t <= 0.0 and enemy.nograb_t <= 0.0 \
-			and sim._reach(f, enemy.pos, Tuning.GRAB_REACH_FIGHTER) < INF and rng.randf() < (1.0 + 4.0 * skill) * dt:
+			and sim._reach(f, enemy.pos, Tuning.GRAB_REACH_FIGHTER) < INF and rng.randf() < (0.4 + 1.6 * skill) * dt:
 		_press(out)
 		return
 	for it in sim.items:

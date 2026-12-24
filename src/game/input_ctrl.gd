@@ -183,19 +183,21 @@ func _draw() -> void:
 		return
 	var u := unit()
 	if _stick_touch >= 0:
-		draw_circle(_stick_origin, 100.0 * u, Color(1, 1, 1, 0.12))
+		draw_circle(_stick_origin, 100.0 * u, Color(0.05, 0.09, 0.18, 0.4))
 		draw_arc(_stick_origin, 100.0 * u, 0, TAU, 48, Color(1, 1, 1, 0.5), 4.0 * u, true)
 		draw_circle(_stick_origin + _stick * 100.0 * u, 46.0 * u, Color(1, 1, 1, 0.55))
 	else:
 		var c := Vector2(230.0 * u, size.y - 220.0 * u)
-		draw_arc(c, 100.0 * u, 0, TAU, 48, Color(1, 1, 1, 0.28), 4.0 * u, true)
-		draw_circle(c, 40.0 * u, Color(1, 1, 1, 0.18))
+		draw_circle(c, 100.0 * u, Color(0.05, 0.09, 0.18, 0.28))
+		draw_arc(c, 100.0 * u, 0, TAU, 48, Color(1, 1, 1, 0.45), 4.0 * u, true)
+		draw_circle(c, 40.0 * u, Color(1, 1, 1, 0.35))
 	var font := UiKit.display_font()
 	for b in ["grab", "jump"]:
 		var d: Dictionary = buttons[b]
 		var down: bool = b in _button_touch.values()
 		var col: Color = UiKit.ACCENT if b == "grab" else Color.WHITE
-		draw_circle(d.c, d.r, Color(col, 0.55 if down else 0.25))
+		draw_circle(d.c, d.r, Color(0.05, 0.09, 0.18, 0.5))
+		draw_circle(d.c, d.r, Color(col, 0.6 if down else (0.45 if b == "grab" else 0.05)))
 		draw_arc(d.c, d.r, 0, TAU, 48, Color(col, 0.9), 5.0 * u, true)
 		var text := ("THROW" if holding else "GRAB") if b == "grab" else "JUMP"
 		var fs := int((34.0 if b == "grab" else 24.0) * u)

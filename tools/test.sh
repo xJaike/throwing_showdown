@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-$HOME/Tools/godot/godot}
-$GODOT --headless --path . --import >/dev/null 2>&1 || true
+[ -n "$SKIP_IMPORT" ] || $GODOT --headless --path . --import >/dev/null 2>&1 || true
 if [ -n "$1" ]; then
   exec $GODOT --headless --path . -s res://tests/run_tests.gd -- --filter="$1"
 else

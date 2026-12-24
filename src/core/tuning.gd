@@ -1,6 +1,7 @@
 class_name Tuning
 ## Every balance number in one place. Units: metres, seconds, LP.
 
+const TICK := 1.0 / 60.0         # the simulation always advances by exactly this
 const MAX_PLAYERS := 8
 const COUNTDOWN := 3.0
 const GRAVITY := 22.0
@@ -32,8 +33,8 @@ const NOGRAB_TIME := 1.0
 const CARRY_FIGHTER_SPEED := 0.8
 
 # throwing
-const THROW_FIGHTER_SPEED := 13.0
-const THROW_FIGHTER_UP := 5.0
+const THROW_FIGHTER_SPEED := 9.0
+const THROW_FIGHTER_UP := 4.5
 const THROWN_DAMAGE := 12.0
 const KNOCKDOWN_TIME := 0.55
 const ASSIST_RANGE := 14.0

@@ -185,6 +185,17 @@ func test_fall_after_hit_credits_the_attacker() -> void:
 	run(s, 2.0)
 	eq(s.fighters[0].kos, 1)
 
+func test_thrown_from_the_middle_stays_on_the_arena() -> void:
+	for a in 8:
+		var s := make()
+		s.fighters[0].pos = Vector3.ZERO
+		s.fighters[0].facing = a * TAU / 8.0
+		s.fighters[1].pos = s.fighters[0].forward() * 1.1
+		s.step({0: inp(0, 0, true)}, DT)
+		s.step({0: inp(0, 0, true)}, DT)
+		run(s, 2.5)
+		near(s.fighters[1].lp, 88.0, 0.01, "angle %d" % a)
+
 func test_brief_mercy_after_a_hit() -> void:
 	var s := make()
 	s.damage(s.fighters[0], 10.0, 1)
