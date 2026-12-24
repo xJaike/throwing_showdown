@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Throwing Showdown"
-config/version="0.2.0"
+config/version="1.0.0"
 config/description="Local multiplayer throwing brawler"
 run/main_scene="res://scenes/menu.tscn"
 config/quit_on_go_back=false

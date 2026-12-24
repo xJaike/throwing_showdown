@@ -42,6 +42,9 @@ func _ready() -> void:
 		settings = Prefs.clean(saved)
 	apply_settings()
 
+func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version"))
+
 ## The fastest the screen can go.
 func screen_hz() -> int:
 	return maxi(AndroidFps.max_hz(), int(round(DisplayServer.screen_get_refresh_rate())))

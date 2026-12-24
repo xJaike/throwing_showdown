@@ -66,6 +66,8 @@ func _firewall(game: Node) -> void:
 	F.UFW_DEFAULTS = conf
 	F.UFW_RULES = "user://none"
 	game.set_meta("firewall_test", true)
+	game.firewall_ok = []                       # not what this PC's player already allowed
+	game.firewall_asked = false
 	D.runner = "/usr/bin/false"                 # as if the password window was cancelled
 	load("res://src/net/session.gd").create().host_game()
 	change_scene_to_file("res://scenes/lobby.tscn")

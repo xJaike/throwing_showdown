@@ -21,7 +21,7 @@ scenario() { # name port clients [extra client id]
   done
   for p in $pids; do wait $p || ok=1; done
   grep -q "SCRIPT ERROR" "$L/$name".* && ok=1
-  [ "$(grep -hoE '^RESULT.*' "$L/$name".* | sort -u | wc -l)" -gt 1 ] && { echo "  devices disagree on the result"; ok=1; }
+  python3 tools/same_result.py "$L/$name".* || { echo "  devices disagree on the result"; ok=1; }
   if [ $ok -eq 0 ]; then echo "ok   $name  $(grep -hoE '^RESULT.*' "$L/$name".0)"; else echo "FAIL $name"; grep -HE "^FAIL|^RESULT|ERROR" "$L/$name".* | sort | uniq -c | head -12; fi
   grep -hE "^SMOOTH" "$L/$name".* | sed 's/^/       /'
   return $ok

@@ -30,11 +30,15 @@ func build() -> void:
 		Game.wardrobe_from = "res://scenes/menu.tscn"
 		Game.goto("res://scenes/wardrobe.tscn"), 34, 360))
 	var row := hbox(box)
-	row.add_child(UiKit.button("Settings", func(): Game.goto("res://scenes/settings.tscn"), 28, 280))
+	row.add_child(UiKit.button("Settings", func(): Game.goto("res://scenes/settings.tscn"), 28, 160))
+	row.add_child(UiKit.button("Credits", func(): Game.goto("res://scenes/credits.tscn"), 28, 160))
 	for b in row.get_children():
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("mobile"):
-		row.add_child(UiKit.button("Quit", func(): get_tree().quit(), 28, 280))
+		row.add_child(UiKit.button("Quit", func(): get_tree().quit(), 28, 160))
+	var v := UiKit.label("v" + Game.version(), 20, UiKit.BG)
+	ui.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	solo.grab_focus()
 
 func _host() -> void:

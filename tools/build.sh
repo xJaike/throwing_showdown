@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the game into build/. Usage: tools/build.sh [android|desktop|all|emulator]
 # "emulator" makes build/emulator.apk, which draws with OpenGL because the Android emulator shows Vulkan as black.
-# Android gives a debug-signed APK for sharing between your own phones (not for the Play Store).
+# Android is signed with keystore/release.jks (private, never committed), or a debug key without it.
 set -eo pipefail
 cd "$(dirname "$0")/.."
 GODOT=${GODOT:-$HOME/Tools/godot/godot}
@@ -22,8 +22,14 @@ if [ "$MODE" != desktop ]; then
   cp tools/android/*.java android/build/src/main/java/com/godot/game/
   PRESET="Android"; APK=build/ThrowingShowdown.apk
   if [ "$MODE" = emulator ]; then PRESET="Android emulator"; APK=build/emulator.apk; fi
+  HOW=--export-debug
+  if [ "$MODE" != emulator ] && [ -f keystore/release.jks ]; then
+    HOW=--export-release
+    export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/keystore/release.jks" GODOT_ANDROID_KEYSTORE_RELEASE_USER=release
+    export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$(cat keystore/password.txt)"
+  fi
   rm -f $APK
-  timeout 1500 $GODOT --headless --path . --export-debug "$PRESET" $APK >build/android.log 2>&1 || true
+  timeout 1500 $GODOT --headless --path . $HOW "$PRESET" $APK >build/android.log 2>&1 || true
   [ -s $APK ] || { grep -iE "error|fail|wrong" build/android.log | head; exit 1; }
 fi
 if [ "$MODE" = desktop ] || [ "$MODE" = all ]; then

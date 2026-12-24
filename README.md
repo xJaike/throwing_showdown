@@ -3,6 +3,10 @@
 Local multiplayer brawler for up to 8 players: grab rocks, rockets, bombs or each other, and throw.
 Built with Godot 4.7.2 (`~/Tools/godot/godot`).
 
+Made by **Jake Side Quests**: [jakesidequests.com](https://jakesidequests.com) · [Facebook](https://www.facebook.com/JakeSideQuests)
+
+**Download:** [latest release](https://github.com/xJaike/throwing_showdown/releases/latest) for Android, Windows and Linux.
+
 **Status:** solo and Wi-Fi play work, with 10 powers, 7 stages, custom characters, sound and settings.
 Design: [`docs/superpowers/specs/2026-12-24-throwing-showdown-design.md`](docs/superpowers/specs/2026-12-24-throwing-showdown-design.md)
 
@@ -10,6 +14,7 @@ Design: [`docs/superpowers/specs/2026-12-24-throwing-showdown-design.md`](docs/s
 ~/Tools/godot/godot --path .   # play
 tools/check.sh                 # every test, in parallel
 tools/build.sh android         # build/ThrowingShowdown.apk (also: desktop, all)
+tools/release.sh               # packages every platform into build/release/
 ```
 
 | | Move | Grab / Throw | Jump | Power | Menu |
@@ -33,7 +38,7 @@ Everyone needs the same game version.
 ## Installing on a phone
 
 Copy `build/ThrowingShowdown.apk` to the phone and open it; Android asks once to allow installing from that app.
-It needs Android 7 or newer. The APK is signed with a debug key: fine for your own devices, not for the Play Store.
+It needs Android 7 or newer. It is signed with the private key in `keystore/` (not in Git). Keep a backup: updates must use the same key.
 `tools/android/` holds two small additions to Godot's template: Wi-Fi discovery and high refresh rates.
 
 ## Sound
