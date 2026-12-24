@@ -9,7 +9,13 @@ tools/test.sh >"$L/rules" 2>&1 & P1=$!
 tools/test.sh slow >"$L/slow" 2>&1 & P2=$!
 tools/lint.sh >"$L/lint" 2>&1 & P3=$!
 timeout 60 $GODOT --headless --path . -s res://tools/flow_test.gd >"$L/flow" 2>&1 & P4=$!
+SHARDS=8
+for i in $(seq 0 $((SHARDS-1))); do
+  timeout 120 $GODOT --headless --path . -s res://tools/balance.gd -- $i $SHARDS >"$L/bal$i" 2>&1 & B="$B $!"
+done
 R=0
+for p in $B; do wait $p || R=1; done
+cat "$L"/bal* | awk '/^P /{g[$2]+=$3; w[$2]+=$4} END{for(p in g){n++; r=w[p]/g[p]; printf "  %-10s %2.0f%% of %d\n",p,r*100,g[p]; if(r>0.30)bad=1} exit (bad||n!=10)}' || { echo "power balance FAIL"; R=1; }
 for p in $P1 $P2 $P4; do wait $p || R=1; done
 wait $P3; grep -q "lint: 0 bad" "$L/lint" || R=1
 grep -hE "FAIL|^ +- |[0-9]+ tests|^lint|^BAD|^flow|SCRIPT ERROR" "$L"/*

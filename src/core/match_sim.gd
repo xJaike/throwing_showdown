@@ -26,6 +26,7 @@ static func create(roster: Array, seed_value: int) -> MatchSim:
 		f.id = i
 		f.name = roster[i].get("name", "Player")
 		f.color = int(roster[i].get("color", i))
+		f.power = clampi(int(roster[i].get("power", Powers.NONE)), -1, Powers.COUNT - 1)
 		f.is_bot = roster[i].get("is_bot", false)
 		f.pos = s.arena.start_pos(i, roster.size())
 		f.facing = Vector2(-f.pos.x, -f.pos.z).angle()
@@ -117,6 +118,8 @@ func _step_fighter(f: Fighter, input: Dictionary, dt: float) -> void:
 	if f.held_by >= 0:
 		_struggle(f, input, dt)
 		return
+	if f.can_act() and input.get("power", false):
+		_use_power(f, input)
 	if f.can_act() and input.get("grab", false):
 		if f.held_item >= 0 or f.held_fighter >= 0:
 			var stick := Fighter.clean_stick(input)
@@ -139,13 +142,14 @@ func _carry_mul(f: Fighter) -> float:
 	return Tuning.ITEM_CARRY[it.kind] if it else 1.0
 
 func _struggle(f: Fighter, input: Dictionary, dt: float) -> void:
-	f.escape -= dt / Tuning.ESCAPE_TIME
+	var h := fighter(f.held_by)
+	var hold := Tuning.GRIP_HOLD if h.power == Powers.GRIP else 1.0
+	f.escape -= dt / (Tuning.ESCAPE_TIME * hold)
 	for b in ["grab", "jump", "power"]:
 		if input.get(b, false):
-			f.escape -= Tuning.MASH_VALUE
+			f.escape -= Tuning.MASH_VALUE / hold
 			break
 	if f.escape <= 0.0:
-		var h := fighter(f.held_by)
 		_release(h)
 		f.vel = -h.forward() * 4.0 + Vector3(0, 5, 0)
 		h.stun_t = maxf(h.stun_t, 0.3)
@@ -163,9 +167,9 @@ func _grab(f: Fighter) -> void:
 			best = d
 			target_item = it
 	for o in fighters:
-		if o == f or not o.active() or o.held_by >= 0 or o.thrown or o.protect_t > 0.0 or o.nograb_t > 0.0:
+		if o == f or not o.active() or o.held_by >= 0 or o.thrown or o.protect_t > 0.0 or o.nograb_t > 0.0 or o.shield_t > 0.0:
 			continue
-		var d := _reach(f, o.pos, Tuning.GRAB_REACH_FIGHTER)
+		var d := _reach(f, o.pos, fighter_reach(f))
 		if d < best:
 			best = d
 			target = o
@@ -189,6 +193,9 @@ func _grab(f: Fighter) -> void:
 	else:
 		emit("miss", {"id": f.id})
 
+func fighter_reach(f: Fighter) -> float:
+	return Tuning.GRAB_REACH_FIGHTER * (Tuning.GRIP_REACH if f.power == Powers.GRIP else 1.0)
+
 ## Distance to a grab target, or INF when out of reach or behind.
 func _reach(f: Fighter, p: Vector3, reach: float) -> float:
 	var d := Vector3(p.x - f.pos.x, 0, p.z - f.pos.z)
@@ -203,16 +210,21 @@ func _throw(f: Fighter) -> void:
 	f.protect_t = 0.0
 	var dir := _aim(f)
 	f.facing = Vector2(dir.x, dir.z).angle()
+	var mod := _spend_armed(f)
+	var boost := Tuning.POWER_MULT if mod == Powers.POWER else 1.0
 	if f.held_fighter >= 0:
 		var t := fighter(f.held_fighter)
 		_release(f)
 		t.thrown = true
 		t.thrown_by = f.id
 		t.mercy_t = 0.0
+		t.throw_mod = mod
 		t.pos = f.pos + Vector3(0, 1.0, 0) + dir * 0.6
-		t.vel = dir * Tuning.THROW_FIGHTER_SPEED + Vector3(0, Tuning.THROW_FIGHTER_UP, 0)
+		t.vel = dir * Tuning.THROW_FIGHTER_SPEED * boost + Vector3(0, Tuning.THROW_FIGHTER_UP, 0)
 		_credit(t, f.id)
 		emit("throw", {"id": f.id, "target": t.id})
+		if mod == Powers.POWER:
+			_recoil(f, dir, t.id)
 		return
 	var it := item(f.held_item)
 	f.held_item = -1
@@ -220,8 +232,136 @@ func _throw(f: Fighter) -> void:
 		return
 	it.holder = -1
 	it.thrower = f.id
-	launch(it, f.pos + Vector3(0, 1.2, 0) + dir * 0.6, dir * Tuning.ITEM_SPEED[it.kind] + Vector3(0, Tuning.ITEM_UP[it.kind], 0))
+	launch(it, f.pos + Vector3(0, 1.2, 0) + dir * 0.6, dir * Tuning.ITEM_SPEED[it.kind] * boost + Vector3(0, Tuning.ITEM_UP[it.kind], 0))
+	it.mod = mod
+	it.power = boost
 	emit("throw", {"id": f.id, "item": it.id})
+	match mod:
+		Powers.HOMING:
+			it.target = _homing_target(f, dir)
+		Powers.POWER:
+			_recoil(f, dir, -1)
+		Powers.SPLIT:
+			it.power = Tuning.SPLIT_SHARE
+			for side in [-1.0, 1.0]:
+				if items.size() >= Tuning.MAX_ITEMS:
+					break
+				var c := spawn_item(it.kind, it.pos)
+				c.thrower = f.id
+				launch(c, it.pos, it.vel.rotated(Vector3.UP, Tuning.SPLIT_ANGLE * side))
+				c.power = it.power
+				c.fuse = it.fuse
+				c.copy = true
+
+# ------------------------------------------------------------------ powers
+
+func _use_power(f: Fighter, input: Dictionary) -> void:
+	if f.cool_t > 0.0 or f.armed or f.power < 0 or f.power == Powers.GRIP:
+		return
+	var stick := Fighter.clean_stick(input)
+	match f.power:
+		Powers.BLINK:
+			var ang := stick.angle() if stick.length() > 0.15 else f.facing
+			var spot := _blink_spot(f, Vector3(cos(ang), 0, sin(ang)))
+			if spot == f.pos:
+				return
+			emit("blink", {"id": f.id, "from": f.pos, "p": spot})
+			f.pos = spot
+			f.facing = ang
+			f.vel.y = maxf(0.0, f.vel.y)
+		Powers.CATCH:
+			if f.held_item >= 0 or f.held_fighter >= 0:
+				return
+			f.catch_t = Tuning.CATCH_TIME
+		Powers.SHIELD:
+			f.shield_t = Tuning.SHIELD_TIME
+		Powers.QUAKE:
+			if not f.grounded:
+				return
+			_quake(f)
+		_:
+			f.armed = true
+			emit("power", {"id": f.id})
+			return
+	f.cool_t = Powers.INFO[f.power].cd
+	emit("power", {"id": f.id})
+
+## Consumes an armed throw power and starts its cooldown. Players cannot be split.
+func _spend_armed(f: Fighter) -> int:
+	if not f.armed or (f.power == Powers.SPLIT and f.held_fighter >= 0):
+		return Powers.NONE
+	f.armed = false
+	f.cool_t = Powers.INFO[f.power].cd
+	return f.power
+
+func _blink_spot(f: Fighter, dir: Vector3) -> Vector3:
+	var d := Tuning.BLINK_DIST
+	while d >= 0.5:
+		var p := f.pos + dir * d
+		var in_x := arena.has_floor(p.x + signf(p.x) * 0.4, p.z)
+		var in_z := arena.has_floor(p.x, p.z + signf(p.z) * 0.4)
+		if in_x and in_z and p.y > -0.6:
+			p.y = maxf(p.y, 0.0)
+			if arena.push_out(p, Tuning.RADIUS) == Vector3.ZERO:
+				return p
+		d -= 0.25
+	return f.pos
+
+func _shovable(o: Fighter) -> bool:
+	return o.active() and o.held_by < 0 and o.protect_t <= 0.0 and o.shield_t <= 0.0
+
+func _recoil(f: Fighter, dir: Vector3, thrown_id: int) -> void:
+	f.vel = -dir * Tuning.RECOIL + Vector3(0, 2.5, 0)
+	f.grounded = false
+	f.stun_t = maxf(f.stun_t, 0.3)
+	for o in fighters:
+		if o == f or o.id == thrown_id or not _shovable(o):
+			continue
+		var d := Vector3(o.pos.x - f.pos.x, 0, o.pos.z - f.pos.z)
+		if d.length() > Tuning.RECOIL_REACH or absf(o.pos.y - f.pos.y) > 2.0:
+			continue
+		o.vel = d.normalized() * Tuning.RECOIL + Vector3(0, 2.5, 0)
+		o.grounded = false
+		o.stun_t = maxf(o.stun_t, 0.3)
+		_credit(o, f.id)
+	emit("recoil", {"id": f.id, "p": f.pos})
+
+func _quake(f: Fighter) -> void:
+	for o in fighters:
+		if o == f or not o.grounded or not _shovable(o):
+			continue
+		var d := Vector3(o.pos.x - f.pos.x, 0, o.pos.z - f.pos.z)
+		if d.length() > Tuning.QUAKE_REACH or absf(o.pos.y - f.pos.y) > 1.5:
+			continue
+		_drop_all(o)
+		o.vel = d.normalized() * 2.5 + Vector3(0, 4, 0)
+		o.grounded = false
+		o.stun_t = maxf(o.stun_t, Tuning.QUAKE_STUN)
+		_credit(o, f.id)
+	emit("quake", {"id": f.id, "p": f.pos})
+
+func _homing_target(f: Fighter, dir: Vector3) -> int:
+	var best := INF
+	var id := -1
+	for o in fighters:
+		if o == f or not o.active() or o.held_by >= 0:
+			continue
+		var d := Vector3(o.pos.x - f.pos.x, 0, o.pos.z - f.pos.z)
+		if d.length() < best and dir.angle_to(d) < Tuning.HOMING_CONE:
+			best = d.length()
+			id = o.id
+	return id
+
+## Turns a flat velocity toward a fighter at the homing rate.
+func _home(vel: Vector3, p: Vector3, target: int, dt: float) -> Vector3:
+	var t := fighter(target)
+	if t == null or not t.active():
+		return vel
+	var flat := Vector2(vel.x, vel.z)
+	var want := Vector2(t.pos.x - p.x, t.pos.z - p.z)
+	var turn := clampf(angle_difference(flat.angle(), want.angle()), -Tuning.HOMING_TURN * dt, Tuning.HOMING_TURN * dt)
+	flat = flat.rotated(turn)
+	return Vector3(flat.x, vel.y, flat.y)
 
 func launch(it: Item, from: Vector3, vel: Vector3) -> void:
 	it.state = Item.FLYING
@@ -229,6 +369,8 @@ func launch(it: Item, from: Vector3, vel: Vector3) -> void:
 	it.vel = vel
 	it.age = 0.0
 	it.power = 1.0
+	it.mod = Powers.NONE
+	it.target = -1
 	it.hit_ids.clear()
 
 ## Facing direction, turned a little toward an enemy who is nearly lined up.
@@ -268,12 +410,21 @@ func _drop_all(f: Fighter) -> void:
 		it.vel = Vector3(0, 2, 0)
 
 func _step_thrown(f: Fighter, touched: String) -> void:
+	var boost := Tuning.POWER_MULT if f.throw_mod == Powers.POWER else 1.0
+	if f.throw_mod == Powers.HOMING:
+		f.vel = _home(f.vel, f.pos, _homing_target_near(f), Tuning.TICK)
 	for o in fighters:
 		if o == f or o.id == f.thrown_by or not o.active() or o.held_by >= 0:
 			continue
 		if Vector2(o.pos.x - f.pos.x, o.pos.z - f.pos.z).length() < Tuning.RADIUS * 2.2 and absf(o.pos.y - f.pos.y) < Tuning.HEIGHT:
 			var push := Vector3(f.vel.x, 0, f.vel.z).normalized()
-			damage(o, Tuning.THROWN_DAMAGE, f.thrown_by, push * 5.5)
+			if o.shield_t > 0.0:
+				f.vel = -push * 7.0 + Vector3(0, 4, 0)
+				f.thrown_by = o.id
+				emit("bounce", {"p": f.pos})
+				return
+			if damage(o, Tuning.THROWN_DAMAGE * boost, f.thrown_by, push * 5.5) and f.throw_mod == Powers.FREEZE:
+				o.slow_t = Tuning.SLOW_TIME
 			f.vel = -push * 2.0 + Vector3(0, 2, 0)
 			_thrown_impact(f)
 			return
@@ -283,7 +434,25 @@ func _step_thrown(f: Fighter, touched: String) -> void:
 func _thrown_impact(f: Fighter) -> void:
 	f.thrown = false
 	f.nograb_t = Tuning.NOGRAB_TIME
-	damage(f, Tuning.THROWN_DAMAGE, f.thrown_by)
+	var mod := f.throw_mod
+	f.throw_mod = Powers.NONE
+	var hurt := damage(f, Tuning.THROWN_DAMAGE * (Tuning.POWER_MULT if mod == Powers.POWER else 1.0), f.thrown_by)
+	if hurt and mod == Powers.FREEZE:
+		f.slow_t = Tuning.SLOW_TIME
+	if mod == Powers.EXPLOSIVE:
+		blast(f.pos + Vector3(0, 0.6, 0), Tuning.ROCKET_BLAST, Tuning.ROCKET_BLAST_DAMAGE, f.thrown_by, f.id)
+
+func _homing_target_near(f: Fighter) -> int:
+	var best := INF
+	var id := -1
+	for o in fighters:
+		if o == f or o.id == f.thrown_by or not o.active() or o.held_by >= 0:
+			continue
+		var d := Vector3(o.pos.x - f.pos.x, 0, o.pos.z - f.pos.z)
+		if d.length() < best and Vector3(f.vel.x, 0, f.vel.z).angle_to(d) < Tuning.HOMING_CONE:
+			best = d.length()
+			id = o.id
+	return id
 
 func _fell(f: Fighter) -> void:
 	_drop_all(f)
@@ -312,6 +481,8 @@ func _respawn(f: Fighter) -> void:
 	f.vel = Vector3.ZERO
 	f.grounded = false
 	f.stun_t = 0.0
+	f.slow_t = 0.0
+	f.throw_mod = Powers.NONE
 	f.protect_t = Tuning.PROTECT_TIME
 	emit("respawn", {"id": f.id})
 
@@ -322,7 +493,7 @@ func _credit(f: Fighter, by: int) -> void:
 
 ## All harm except falling goes through here.
 func damage(f: Fighter, amount: float, by: int, knock := Vector3.ZERO) -> bool:
-	if over or not f.active() or f.protect_t > 0.0 or f.mercy_t > 0.0:
+	if over or not f.active() or f.protect_t > 0.0 or f.mercy_t > 0.0 or f.shield_t > 0.0:
 		return false
 	f.mercy_t = Tuning.MERCY_TIME
 	_credit(f, by)
@@ -432,6 +603,8 @@ func _step_item(it: Item, dt: float) -> void:
 		return
 	it.age += dt
 	var flying := it.state == Item.FLYING
+	if flying and it.target >= 0:
+		it.vel = _home(it.vel, it.pos, it.target, dt)
 	if it.kind == Item.ROCKET and flying:
 		if it.age > Tuning.ROCKET_LIFE:
 			explode(it)
@@ -444,7 +617,7 @@ func _step_item(it: Item, dt: float) -> void:
 	var feet := it.pos - Vector3(0, it.radius(), 0)
 	var push := arena.push_out(feet, it.radius())
 	if push != Vector3.ZERO:
-		if flying and it.kind == Item.ROCKET:
+		if flying and (it.kind == Item.ROCKET or it.mod == Powers.EXPLOSIVE):
 			explode(it)
 			return
 		if flying and it.kind == Item.BOX:
@@ -464,33 +637,71 @@ func _step_item(it: Item, dt: float) -> void:
 
 func _item_on_ground(it: Item, dt: float) -> void:
 	var flying := it.state == Item.FLYING
-	if flying and it.kind == Item.ROCKET:
+	if flying and (it.kind == Item.ROCKET or it.mod == Powers.EXPLOSIVE):
 		explode(it)
+		return
+	if flying and it.copy and it.kind != Item.BARREL:
+		_break(it)
 		return
 	var fall := -it.vel.y
 	it.vel.y = fall * 0.35 if fall > 3.0 else 0.0
 	if fall > 3.0:
 		emit("land", {"item": it.id, "p": it.pos})
 	var rolls := it.kind == Item.BARREL and flying
-	var flat := Vector2(it.vel.x, it.vel.z).move_toward(Vector2.ZERO, (5.0 if rolls else 30.0) * dt)
+	var flat := Vector2(it.vel.x, it.vel.z).move_toward(Vector2.ZERO, (5.0 if rolls else 55.0) * dt)
 	it.vel.x = flat.x
 	it.vel.z = flat.y
 	# a rolling barrel stays dangerous; everything else is harmless once it touches down
 	if flying and not (rolls and flat.length() > 3.0):
-		it.state = Item.REST
-		it.thrower = -1
+		it.vel.x *= 0.4        # first touchdown soaks up most of the speed
+		it.vel.z *= 0.4
+		_settle(it)
+
+## The throw is over: the object is harmless until picked up again.
+func _settle(it: Item) -> void:
+	it.state = Item.REST
+	it.thrower = -1
+	it.power = 1.0
+	it.mod = Powers.NONE
+	it.target = -1
+	if it.copy:
+		_break(it)
 
 func _item_hits_fighter(it: Item) -> bool:
 	for f in fighters:
 		if f.id == it.thrower or not f.active() or f.id in it.hit_ids:
 			continue
 		var y := clampf(it.pos.y, f.pos.y, f.pos.y + Tuning.HEIGHT)
-		if it.pos.distance_to(Vector3(f.pos.x, y, f.pos.z)) > it.radius() + Tuning.RADIUS:
+		if it.pos.distance_to(Vector3(f.pos.x, y, f.pos.z)) > it.radius() + Tuning.RADIUS + (Tuning.CATCH_REACH if f.catch_t > 0.0 else 0.0):
 			continue
+		if f.shield_t > 0.0:
+			it.vel = Vector3(-it.vel.x, it.vel.y if it.kind == Item.ROCKET else 3.0, -it.vel.z)
+			it.thrower = f.id
+			it.target = -1
+			it.age = 0.0
+			it.hit_ids.clear()
+			emit("bounce", {"p": it.pos})
+			return true
+		if f.catch_t > 0.0 and f.held_item < 0 and f.held_fighter < 0:
+			_settle(it)
+			if not it.gone:
+				it.state = Item.HELD
+				it.holder = f.id
+				f.held_item = it.id
+			f.catch_t = 0.0
+			emit("catch", {"id": f.id, "p": f.pos})
+			return true
 		it.hit_ids.append(f.id)
 		var dir := Vector3(it.vel.x, 0, it.vel.z).normalized()
 		var by := it.thrower
-		damage(f, Tuning.ITEM_DAMAGE[it.kind] * it.power, by, dir * Tuning.ITEM_KNOCK[it.kind])
+		var hurt := damage(f, Tuning.ITEM_DAMAGE[it.kind] * it.power, by, dir * Tuning.ITEM_KNOCK[it.kind])
+		if hurt and it.mod == Powers.FREEZE:
+			f.slow_t = Tuning.SLOW_TIME
+		if it.mod == Powers.EXPLOSIVE:
+			explode(it, f.id)
+			return true
+		if it.target == f.id:
+			it.target = -1
 		match it.kind:
 			Item.ROCKET:
 				explode(it, f.id)
@@ -502,9 +713,8 @@ func _item_hits_fighter(it: Item) -> bool:
 				it.vel *= 0.6
 			_:
 				it.vel = -dir * 2.5 + Vector3(0, 3, 0)
-				it.state = Item.REST
-				it.thrower = -1
-		return false
+				_settle(it)
+		return it.gone
 	return false
 
 func _break(it: Item) -> void:

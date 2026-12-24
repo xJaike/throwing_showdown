@@ -4,7 +4,7 @@ extends "res://tests/sim_case.gd"
 func play(seed_value: int, n := 8) -> Dictionary:
 	var roster := []
 	for i in n:
-		roster.append({"name": Bot.NAMES[i], "is_bot": true})
+		roster.append({"name": Bot.NAMES[i], "is_bot": true, "power": (seed_value + i * 3) % Powers.COUNT})
 	var s := MatchSim.create(roster, seed_value)
 	var bots := []
 	for i in n:
@@ -25,7 +25,7 @@ func play(seed_value: int, n := 8) -> Dictionary:
 				return {}
 		if s.over:
 			break
-	return {"over": s.over, "time": s.time, "winner": s.winner, "count": count}
+	return {"over": s.over, "time": s.time, "winner": s.winner, "powers": s.fighters.map(func(f): return f.power), "count": count}
 
 func test_bot_match_ends_with_action() -> void:
 	var r := play(3)

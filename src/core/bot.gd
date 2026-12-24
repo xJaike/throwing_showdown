@@ -37,6 +37,7 @@ func think(sim: MatchSim, f: Fighter, dt: float) -> Dictionary:
 		var ahead := f.pos + Vector3(dir.x, 0, dir.y).normalized() * 0.9
 		if sim.arena.push_out(ahead, Tuning.RADIUS) != Vector3.ZERO:
 			out.jump = true
+	_use_power(sim, f, enemy, out, dt)
 	if f.grounded and _incoming(sim, f) and rng.randf() < skill * 5.0 * dt:
 		out.jump = true
 	return out
@@ -146,7 +147,7 @@ func _act(sim: MatchSim, f: Fighter, enemy: Fighter, out: Dictionary, dt: float)
 		return
 	_aim_wait = 0.0
 	if enemy and enemy.protect_t <= 0.0 and enemy.nograb_t <= 0.0 \
-			and sim._reach(f, enemy.pos, Tuning.GRAB_REACH_FIGHTER) < INF and rng.randf() < (0.4 + 1.6 * skill) * dt:
+			and sim._reach(f, enemy.pos, sim.fighter_reach(f)) < INF and rng.randf() < (0.4 + 1.6 * skill) * dt:
 		_press(out)
 		return
 	for it in sim.items:
@@ -158,6 +159,24 @@ func _act(sim: MatchSim, f: Fighter, enemy: Fighter, out: Dictionary, dt: float)
 func _press(out: Dictionary) -> void:
 	out.grab = true
 	_grab_cd = lerpf(0.9, 0.3, skill)
+
+func _use_power(sim: MatchSim, f: Fighter, enemy: Fighter, out: Dictionary, dt: float) -> void:
+	if f.cool_t > 0.0 or f.armed or not f.can_act() or out.grab:
+		return
+	var eager := (1.0 + 4.0 * skill) * dt
+	match f.power:
+		Powers.CATCH, Powers.SHIELD:
+			if _incoming(sim, f) and rng.randf() < eager * 3.0:
+				out.power = true
+		Powers.QUAKE:
+			if enemy and enemy.grounded and f.pos.distance_to(enemy.pos) < Tuning.QUAKE_REACH * 0.8 and rng.randf() < eager:
+				out.power = true
+		Powers.BLINK:
+			if rng.randf() < eager and (_incoming(sim, f) or (enemy and f.held_item < 0 and f.pos.distance_to(enemy.pos) > 4.0)):
+				out.power = true
+		_:
+			if f.power in Powers.THROWS and (f.held_item >= 0 or (f.held_fighter >= 0 and f.power != Powers.SPLIT)) and rng.randf() < eager * 2.0:
+				out.power = true
 
 func _incoming(sim: MatchSim, f: Fighter) -> bool:
 	for it in sim.items:

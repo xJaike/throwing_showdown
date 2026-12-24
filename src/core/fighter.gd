@@ -26,6 +26,13 @@ var nograb_t := 0.0
 var mercy_t := 0.0          # just hit: cannot be damaged again yet
 var respawn_t := 0.0        # > 0: waiting off the field
 var carry_mul := 1.0
+var power := -1             # Powers id
+var cool_t := 0.0
+var armed := false          # next throw carries the power
+var catch_t := 0.0
+var shield_t := 0.0
+var slow_t := 0.0
+var throw_mod := -1         # power riding on this thrown body
 var last_hit_by := -1
 var last_hit_t := 0.0
 
@@ -47,6 +54,10 @@ func tick_timers(dt: float) -> void:
 	protect_t = maxf(0.0, protect_t - dt)
 	nograb_t = maxf(0.0, nograb_t - dt)
 	mercy_t = maxf(0.0, mercy_t - dt)
+	cool_t = maxf(0.0, cool_t - dt)
+	catch_t = maxf(0.0, catch_t - dt)
+	shield_t = maxf(0.0, shield_t - dt)
+	slow_t = maxf(0.0, slow_t - dt)
 	last_hit_t = maxf(0.0, last_hit_t - dt)
 
 ## Walks, jumps, falls and collides. Returns "land" or "wall" when a flying body touches.
@@ -56,7 +67,7 @@ func move(input: Dictionary, arena: Arena, dt: float) -> String:
 	if can_act():
 		var stick := clean_stick(input)
 		var accel := Tuning.ACCEL_GROUND if grounded else Tuning.ACCEL_AIR
-		flat = flat.move_toward(stick * Tuning.RUN_SPEED * carry_mul, accel * dt)
+		flat = flat.move_toward(stick * Tuning.RUN_SPEED * carry_mul * (Tuning.SLOW_MULT if slow_t > 0.0 else 1.0), accel * dt)
 		if stick.length() > 0.15:
 			facing = stick.angle()
 		if input.get("jump", false) and grounded:

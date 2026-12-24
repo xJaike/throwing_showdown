@@ -58,6 +58,25 @@ const BOMB_FUSE := 3.0
 const BOMB_BLAST := 3.6
 const BOMB_BLAST_DAMAGE := 30.0
 
+# powers
+const POWER_MULT := 1.8
+const RECOIL := 8.0
+const RECOIL_REACH := 3.0
+const SPLIT_SHARE := 0.45
+const SPLIT_ANGLE := deg_to_rad(13.0)
+const HOMING_TURN := 3.6        # radians per second
+const HOMING_CONE := deg_to_rad(70.0)
+const SLOW_TIME := 3.0
+const SLOW_MULT := 0.5
+const BLINK_DIST := 5.0
+const GRIP_REACH := 1.8
+const GRIP_HOLD := 1.6
+const CATCH_TIME := 0.6
+const CATCH_REACH := 0.8
+const SHIELD_TIME := 1.2
+const QUAKE_REACH := 4.0
+const QUAKE_STUN := 0.9
+
 # sudden death
 const SUDDEN_DEATH_AT := 180.0
 const RING_EVERY := 12.0
