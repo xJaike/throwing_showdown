@@ -26,7 +26,8 @@ conveyor belts. To add a stage, add a map there and a colour theme in `src/game/
 ## Playing over Wi-Fi
 
 One device picks **Host a game**; the others pick **Join a game** on the same Wi-Fi or hotspot. No internet needed.
-If a PC hosts and others cannot see it, its firewall must allow UDP 47720-47721 from the local network.
+If a PC hosts and its firewall blocks others, the lobby offers **Allow connections** (ufw, firewalld and Windows Firewall;
+your system asks for confirmation). It opens only UDP 47720-47721, only for the local network.
 Everyone needs the same game version.
 
 ## Installing on a phone

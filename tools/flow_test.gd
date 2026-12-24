@@ -51,8 +51,45 @@ func _initialize() -> void:
 	await _pad(JOY_BUTTON_A)
 	await _until(func(): return current_scene and current_scene.name == "Menu")
 	_check(current_scene.name == "Menu", "controller can leave")
+	await _firewall(game)
 	print("flow: %d failed" % bad)
 	quit(bad)
+
+func _firewall(game: Node) -> void:
+	var F: GDScript = load("res://src/net/firewall.gd")
+	var D: GDScript = load("res://src/ui/firewall_dialog.gd")
+	load("res://src/net/session.gd").PORT = 47851
+	load("res://src/net/discovery.gd").PORT = 47850
+	var conf := "user://flow_ufw.conf"
+	FileAccess.open(conf, FileAccess.WRITE).store_string("ENABLED=yes\n")
+	F.UFW_CONF = conf
+	F.UFW_DEFAULTS = conf
+	F.UFW_RULES = "user://none"
+	game.set_meta("firewall_test", true)
+	D.runner = "/usr/bin/false"                 # as if the password window was cancelled
+	load("res://src/net/session.gd").create().host_game()
+	change_scene_to_file("res://scenes/lobby.tscn")
+	await _until(func(): return current_scene and current_scene.name == "Lobby")
+	await _frames(3)
+	var l = current_scene
+	if F.networks().is_empty():
+		print("  skip firewall dialog: this PC has no network")
+	else:
+		_check(l._dialog != null, "host is asked about the firewall")
+		await _pad(JOY_BUTTON_A)
+		await _until(func(): return not l._dialog.busy())
+		_check(l._dialog != null and l._dialog.allow.text == "TRY AGAIN", "cancelling is explained")
+		await _pad(JOY_BUTTON_B)
+		_check(l._dialog == null and l._firewall.visible, "Not now keeps a button")
+		_check(game.firewall_ok.is_empty(), "nothing counted as allowed")
+		l._firewall.pressed.emit()
+		D.runner = "/usr/bin/true"
+		await _frames(2)
+		await _pad(JOY_BUTTON_A)
+		await _until(func(): return l._dialog == null)
+		_check(not l._firewall.visible and not game.firewall_ok.is_empty(), "allowed: button goes away")
+	game.net.leave()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(conf))
 
 func _check(ok: bool, what: String) -> void:
 	print("  %s %s" % ["ok  " if ok else "FAIL", what])

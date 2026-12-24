@@ -10,6 +10,11 @@ var go: Button
 var bots_label: Label
 var stage_label: Label
 var _ready_up := false
+var _dialog: FirewallDialog
+var _page: Control
+var _firewall: Button          # shown to a host whose firewall blocks others
+var _fw_kind := ""
+var _fw_nets: Array = []
 
 func net() -> NetSession:
 	return Game.net
@@ -18,6 +23,7 @@ func build() -> void:
 	shade()
 	var hosting := net() != null and net().host
 	var box := page(36)
+	_page = box.get_parent()
 	var top := hbox(box)
 	top.add_child(UiKit.button("Back", on_back, 28, 150))
 	top.add_child(UiKit.title("SOLO MATCH" if net() == null else "LOBBY", 48, UiKit.ACCENT2))
@@ -26,6 +32,9 @@ func build() -> void:
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	top.add_child(note)
+	_firewall = UiKit.button("Allow connections", _ask_firewall, 26, 260)
+	_firewall.visible = false
+	top.add_child(_firewall)
 	var mid := hbox(box, 28)
 	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rows = VBoxContainer.new()
@@ -98,6 +107,36 @@ func build() -> void:
 		net().set_profile(Game.profile())
 	_describe(Game.power)
 	_refresh()
+	go.grab_focus()
+	if hosting:
+		_check_firewall()
+
+func _check_firewall() -> void:
+	if Game.has_meta("no_save") and not Game.has_meta("firewall_test"):
+		return                  # automated tests must not depend on this PC's firewall
+	_fw_kind = Firewall.kind()
+	_fw_nets = Firewall.blocked(_fw_kind, Game.firewall_ok)
+	_firewall.visible = not _fw_nets.is_empty()
+	if _firewall.visible and not Game.firewall_asked:
+		_ask_firewall()
+
+func _ask_firewall() -> void:
+	if _dialog:
+		return
+	Game.firewall_asked = true
+	_dialog = FirewallDialog.make(_fw_kind, _fw_nets)
+	_page.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	_dialog.closed.connect(_firewall_done)
+	ui.add_child(_dialog)
+
+func _firewall_done(allowed: bool) -> void:
+	_dialog.queue_free()
+	_dialog = null
+	_page.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	if allowed:
+		Game.firewall_ok = Game.firewall_ok + _fw_nets
+		Game.save()
+		_firewall.visible = false
 	go.grab_focus()
 
 func _changed() -> void:
@@ -229,6 +268,10 @@ func _row(title: String, c: Color, sub: String, tag: String) -> void:
 	h.add_child(UiKit.label(tag, 20, UiKit.ACCENT2 if tag in ["READY", "HOST"] else UiKit.MUTED))
 
 func on_back() -> void:
+	if _dialog:
+		if not _dialog.busy():
+			_firewall_done(false)
+		return
 	Game.save()
 	if net():
 		net().leave()

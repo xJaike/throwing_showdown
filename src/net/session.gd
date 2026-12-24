@@ -70,7 +70,7 @@ func _next_address() -> void:
 	if ended or (peer and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED):
 		return
 	if _tries.is_empty():
-		end("Could not reach that game. Check that both devices are on the same Wi-Fi; if a PC hosts, its firewall may be blocking the game.")
+		end("Could not reach that game. Check that both devices are on the same Wi-Fi; if a PC hosts, press Allow connections in its lobby.")
 		return
 	if peer:
 		peer.close()

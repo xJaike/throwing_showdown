@@ -16,6 +16,8 @@ var net: NetSession = null      # null when playing solo
 var message := ""               # shown once on the title screen
 var roster: Array = [{"name": "Player"}, {"name": "Biscuit", "is_bot": true}]
 var my_id := 0
+var firewall_asked := false     # once per run; the lobby keeps a button
+var firewall_ok: Array = []     # networks already allowed through this PC's firewall
 var match_seed := 1
 
 func _ready() -> void:
@@ -32,6 +34,8 @@ func _ready() -> void:
 		look = Look.clean(cfg.get_value("player", "look", look))
 		stage = Stages.clean(int(cfg.get_value("match", "stage", 0)))
 		bots = clampi(int(cfg.get_value("match", "bots", bots)), 0, Tuning.MAX_PLAYERS - 1)
+		var ok = cfg.get_value("network", "firewall_ok", [])
+		firewall_ok = ok if ok is Array else []
 		var saved := settings.duplicate()
 		for r in Prefs.ROWS:
 			saved[r[0]] = cfg.get_value("settings", r[0], settings[r[0]])
@@ -73,6 +77,7 @@ func save() -> void:
 	cfg.set_value("player", "look", look)
 	cfg.set_value("match", "stage", stage)
 	cfg.set_value("match", "bots", bots)
+	cfg.set_value("network", "firewall_ok", firewall_ok)
 	for k in settings:
 		cfg.set_value("settings", k, settings[k])
 	cfg.save(SAVE_PATH)
