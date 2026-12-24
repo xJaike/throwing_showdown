@@ -1,0 +1,62 @@
+class_name Tuning
+## Every balance number in one place. Units: metres, seconds, LP.
+
+const MAX_PLAYERS := 8
+const COUNTDOWN := 3.0
+const GRAVITY := 22.0
+
+# fighters
+const START_LP := 100.0
+const RADIUS := 0.5
+const HEIGHT := 1.7
+const RUN_SPEED := 6.5
+const ACCEL_GROUND := 60.0
+const ACCEL_AIR := 22.0
+const JUMP_SPEED := 8.5
+const FALL_DAMAGE := 30.0
+const FALL_Y := -8.0
+const RESPAWN_TIME := 1.0
+const RESPAWN_HEIGHT := 5.0
+const PROTECT_TIME := 2.0
+const CREDIT_TIME := 5.0        # a fall counts for whoever hit you this recently
+
+# grabbing
+const GRAB_REACH_ITEM := 1.7
+const GRAB_REACH_FIGHTER := 1.6
+const GRAB_CONE := 0.2          # minimum dot product with facing
+const CARRY_Y := 1.75
+const ESCAPE_TIME := 2.5
+const MASH_VALUE := 0.09        # share of the escape removed per button press
+const NOGRAB_TIME := 1.0
+const CARRY_FIGHTER_SPEED := 0.8
+
+# throwing
+const THROW_FIGHTER_SPEED := 13.0
+const THROW_FIGHTER_UP := 5.0
+const THROWN_DAMAGE := 12.0
+const KNOCKDOWN_TIME := 0.55
+const ASSIST_RANGE := 14.0
+const ASSIST_CONE := deg_to_rad(16.0)
+const ASSIST_TURN := deg_to_rad(10.0)
+
+# objects: indexed by Item kind (stone, box, barrel, rocket, bomb)
+const ITEM_RADIUS := [0.28, 0.45, 0.5, 0.3, 0.36]
+const ITEM_DAMAGE := [10.0, 16.0, 22.0, 25.0, 5.0]
+const ITEM_KNOCK := [5.0, 7.5, 12.0, 9.0, 4.0]
+const ITEM_SPEED := [20.0, 15.0, 12.0, 17.0, 12.0]
+const ITEM_UP := [3.6, 3.6, 3.0, 0.0, 4.5]
+const ITEM_CARRY := [1.0, 0.85, 0.65, 0.9, 0.95]
+const ITEM_WEIGHT := [5, 4, 2, 2, 2]      # spawn likelihood
+const MAX_ITEMS := 24
+const ITEM_RESPAWN := 1.3
+const ROCKET_LIFE := 3.0
+const ROCKET_BLAST := 2.6
+const ROCKET_BLAST_DAMAGE := 16.0
+const BOMB_FUSE := 3.0
+const BOMB_BLAST := 3.6
+const BOMB_BLAST_DAMAGE := 30.0
+
+# sudden death
+const SUDDEN_DEATH_AT := 180.0
+const RING_EVERY := 12.0
+const RING_WARN := 3.0
