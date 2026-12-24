@@ -8,8 +8,12 @@ func _initialize() -> void:
 	var game: Node = root.get_node("Game")
 	game.set_meta("no_save", true)
 	game.bots = 2
-	change_scene_to_file("res://scenes/menu.tscn")
-	await _frames(5)
+	change_scene_to_file("res://scenes/intro.tscn")
+	await _until(func(): return current_scene and current_scene.name == "Intro")
+	await _pad(JOY_BUTTON_A)
+	await _until(func(): return current_scene and current_scene.name == "Menu")
+	await _frames(20)
+	_check(current_scene.name == "Menu", "a press skips the intro and nothing more")
 	await _key(KEY_ENTER)                       # PLAY SOLO has focus
 	await _until(func(): return current_scene and current_scene.name == "Lobby")
 	await _frames(3)

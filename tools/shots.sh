@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.."
 export SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x0001/0x0001
 GODOT=${GODOT:-$HOME/Tools/godot/godot}
-tools/lint.sh | tee /dev/stderr | grep -q "lint: 0 bad" || exit 1
+LINT=$(tools/lint.sh); echo "$LINT"; [[ $LINT == *"lint: 0 bad"* ]] || exit 1
 O=$1; shift; i=0
 for a in "$@"; do i=$((i+1))
   timeout 40 $GODOT --path . --audio-driver Dummy -s res://tools/shot.gd -- "$O/q$i.png" $a >"$O/q$i.log" 2>&1 &

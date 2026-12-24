@@ -36,6 +36,13 @@ func build() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not OS.has_feature("mobile"):
 		row.add_child(UiKit.button("Quit", func(): get_tree().quit(), 28, 160))
+	var e: TextureRect = load("res://src/ui/intro.gd").emblem(210)
+	ui.add_child(e)
+	e.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	e.offset_left = -234
+	e.offset_top = 24
+	e.offset_right = -24
+	e.offset_bottom = 234
 	var v := UiKit.label("v" + Game.version(), 20, UiKit.BG)
 	ui.add_child(v)
 	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
